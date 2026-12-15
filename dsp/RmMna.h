@@ -231,17 +231,29 @@ struct Circuit {
     bool nonlinear() const { return nBjt > 0 || nDio > 0 || nZen > 0 || (nInd > 0 && ind[0].lamSat > 0.0); }
 
     // Largest junction-voltage change between the iterate v and the candidate x (for damping).
+    // Largest junction-voltage step of a Newton update (the damping test). A BJT or diode junction that is deep in reverse
+    // bias (v / (n Vt) < -40) at BOTH ends of the step is exactly linear there (e^x - 1 = -1 in double; conductance below
+    // gmin): no exponential to overshoot, so it does not limit the step (review pass 1: at 192 kHz the noise current
+    // drove the noise amplifier's base-emitter junction 5 V into reverse; 0.15 V per iteration needed > 60 iterations).
+    // The converged solution is unchanged; the optimised engine's reduced Newton applies the same rule.
     double junctionStep() const
     {
         double m = 0.0;
+        auto deep = [](double a, double b, double inv) { return a * inv < -40.0 && b * inv < -40.0; };
         for (int i = 0; i < nBjt; ++i) {
             const Bjt& q = bjt[i];
-            const double d1 = std::fabs((voltX(q.b) - voltX(q.e)) - (volt(q.b) - volt(q.e)));
-            const double d2 = std::fabs((voltX(q.b) - voltX(q.c)) - (volt(q.b) - volt(q.c)));
+            const double e0 = volt(q.b) - volt(q.e), e1 = voltX(q.b) - voltX(q.e);
+            const double c0 = volt(q.b) - volt(q.c), c1 = voltX(q.b) - voltX(q.c);
+            const double d1 = deep(e0, e1, 1.0 / kVt) ? 0.0 : std::fabs(e1 - e0);
+            const double d2 = deep(c0, c1, 1.0 / kVt) ? 0.0 : std::fabs(c1 - c0);
             if (d1 > m) m = d1;
             if (d2 > m) m = d2;
         }
-        for (int i = 0; i < nDio; ++i) { const double d = std::fabs((voltX(dio[i].a) - voltX(dio[i].k)) - (volt(dio[i].a) - volt(dio[i].k))); if (d > m) m = d; }
+        for (int i = 0; i < nDio; ++i) {
+            const double a0 = volt(dio[i].a) - volt(dio[i].k), a1 = voltX(dio[i].a) - voltX(dio[i].k);
+            const double d = deep(a0, a1, 1.0 / dio[i].nVt) ? 0.0 : std::fabs(a1 - a0);
+            if (d > m) m = d;
+        }
         for (int i = 0; i < nZen; ++i) { const double d = std::fabs((voltX(zen[i].a) - voltX(zen[i].k)) - (volt(zen[i].a) - volt(zen[i].k))); if (d > m) m = d; }
         return m;
     }

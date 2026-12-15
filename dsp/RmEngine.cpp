@@ -35,10 +35,14 @@ namespace {
 
 constexpr int kVoices = 4;
 constexpr int kBD = 0, kSD = 1, kHH = 2, kTOM = 3;
-constexpr double kTrimSmoothSec = 0.020;     // trimmers and pots move as physical resistances (no zipper)
-constexpr double kVolumeSmoothSec = 0.015;
-constexpr double kBatterySmoothSec = 0.500;   // the rail glides: no thump through the coupling caps
-constexpr double kSupplySwitchSec = 0.500;   // ADAPTER <-> BATTERY crossfade (slow: see ALGO_NOTES 3.1)
+// Control glides (review pass 1): each is a per-block linear ramp followed by two one-pole stages of this time constant
+// (struct Glide); a full-range move takes about 4 x the constant to 90 %.
+constexpr double kTrimGlideSec = 0.040;      // factory trimmers: a screwdriver turn (~150-200 ms)
+constexpr double kTempoGlideSec = 0.010;     // TEMPO pot
+constexpr double kVolumeGlideSec = 0.025;    // VOLUME pot
+constexpr double kBatteryGlideSec = 0.700;   // battery charge: seconds
+constexpr double kSupplySwitchSec = 1.000;   // ADAPTER <-> BATTERY crossfade
+constexpr double kOpSegmentSec = 0.004;      // operating-point tracking: one DC solution every 4 ms while a control moves
 constexpr double kBypassSec = 0.020;         // GN01 fade
 constexpr double kDirectXfadeSec = 0.020;    // CLEAN <-> VIA crossfade
 constexpr double kSwapFadeSec = 0.010;       // unit swap: fade out
@@ -55,10 +59,26 @@ constexpr double kEnvRef[kVoices] = { 0.30, 0.20, 0.10, 0.20 };
 
 inline double clampd(double x, double a, double b) { return x < a ? a : (x > b ? b : x); }
 
-struct Smoothed {
-    double cur = 0.0, target = 0.0;
-    void snap(double v) { cur = target = v; }
-    void step(double a) { cur += a * (target - cur); if (std::fabs(target - cur) < 1e-12) cur = target; }
+// Control glide (review pass 1). A value set once per host block becomes a linear ramp across that block (from the
+// previous block's value), followed by two one-pole stages: block-rate automation reaches the circuits without steps
+// (zipper images <= -80 dB at 512-sample blocks) and every move glides like the physical control. At rest cur == target.
+struct Glide {
+    double cur = 0.0, mid = 0.0, target = 0.0, rampTo = 0.0, rampStep = 0.0;
+    int rampLeft = 0;
+    void snap(double v) { cur = mid = target = rampTo = v; rampStep = 0.0; rampLeft = 0; }
+    bool setBlockTarget(double v, int n)
+    {
+        if (v == rampTo) return false;
+        rampTo = v; rampLeft = n > 0 ? n : 1; rampStep = (rampTo - target) / double(rampLeft);
+        return true;
+    }
+    void step(double a)
+    {
+        if (rampLeft > 0) { if (--rampLeft == 0) target = rampTo; else target += rampStep; }
+        mid += a * (target - mid); if (std::fabs(target - mid) < 1e-12) mid = target;
+        cur += a * (mid - cur); if (std::fabs(mid - cur) < 1e-12) cur = mid;
+    }
+    bool moving() const { return rampLeft > 0 || mid != target || cur != mid; }
 };
 
 int osFactor(int idx) { return idx <= 0 ? 1 : (idx == 1 ? 2 : (idx == 2 ? 4 : 8)); }
@@ -114,8 +134,24 @@ struct EngineCore {
     double lastOut[1 + kVoices] = {};
 
     // ---- smoothed physical positions ----
-    Smoothed trimPos[7];           // GAIN, NOISE, BDVOL, BDLEN, BDPIT, HHVOL, TEQK (0..1 clockwise)
-    Smoothed tempoPlain, volFrac, charge;
+    Glide trimPos[7];              // GAIN, NOISE, BDVOL, BDLEN, BDPIT, HHVOL, TEQK (0..1 clockwise)
+    Glide tempoPlain, volFrac, charge;
+    double aTrim = 0.0, aTempo = 0.0, aVol = 0.0, aBat = 0.0;   // glide coefficients at the host rate (prepare)
+
+    // ---- operating-point tracking (review pass 1) --------------------------------------------------------------------
+    // A control that moves a DC operating point (supply, battery charge, the trimmers in a DC path: NOISE, GAIN, BD PIT)
+    // would push a step through every coupling capacitor: thumps of -30..-50 dBFS lasting seconds, which the master's
+    // rule makes defects. The engine keeps the DC solution of the whole system for the controls in force (the ss*
+    // scratch circuits and opCur) and moves the live state with it: live = DC solution + deviation; a control change
+    // moves the DC solution (one solve every kOpSegmentSec, linear in between), the deviation (the sound: tails, noise,
+    // the hits' own rail sag) is not touched. Nothing is done while the controls rest: the sound at rest is unchanged.
+    BassDrum ssBd; NoiseSource ssNz; Gate ssSd, ssHh; Tom ssTom; OutputStage ssOut;
+    struct OpVec { double x[48]; int n = 0; };
+    OpVec opCur[7], opTgt[7], opStp[7];    // 0 noise, 1 SD, 2 HH, 3 BD, 4 TOM, 5 output stage, 6 supply
+    int opLeft = 0;
+    bool glideActive = false;              // some glide, the supply crossfade or a tracking segment is in progress
+    double opCtl[10] = {};                 // the controls the last DC solution is for
+    double opVaSnap = 0.0;                 // the tracked audio rail when the shadows were linearised
     double bypassGain = 1.0;
     double gainKeyB = -1.0, gainKeyS = -1.0, gainVal = 0.0;   // CPU pass: the fade gain's cosines, cached
     double vgKey = -1.0, vgKeyMax = -1.0, vgVal = 0.0;        // CPU pass: the VOLUME divider re 100 %, cached
@@ -347,6 +383,135 @@ struct EngineCore {
         out.ck.solveDC();
     }
 
+    template <class CK> static void opCapture(const CK& c, OpVec& o)
+    {
+        const int nn = int(sizeof(c.v) / sizeof(c.v[0]));
+        int k = 0;
+        for (int i = 0; i < nn; ++i) o.x[k++] = c.v[i];
+        for (int i = 0; i < c.nCap; ++i) o.x[k++] = c.cap[i].vPrev;
+        for (int i = 0; i < c.nInd; ++i) { o.x[k++] = c.ind[i].lam; o.x[k++] = c.ind[i].iPrev; }
+        o.n = k;
+    }
+    // add d (laid out as opCapture of a circuit with `nodes` nodes and `caps` capacitors) to the first nodes / caps of c
+    template <class CK> static void opAdd(CK& c, const OpVec& d, int nodes, int caps, bool inds)
+    {
+        int k = 0;
+        for (int i = 0; i < nodes; ++i) c.v[i] += d.x[k++];
+        for (int i = 0; i < caps; ++i) c.cap[i].vPrev += d.x[k++];
+        if (inds) for (int i = 0; i < c.nInd; ++i) { c.ind[i].lam += d.x[k++]; c.ind[i].iPrev += d.x[k++]; }
+    }
+    template <class CK> static void opAddAll(CK& c, const OpVec& d) { opAdd(c, d, int(sizeof(c.v) / sizeof(c.v[0])), c.nCap, true); }
+    // logic load for the DC solution: counter + the astable's mean (on-collector, base drives); the recovery pulses and
+    // the clock's phase are left out (only differences between DC solutions are used)
+    double logicSteady(double V) const
+    {
+        return counterCurrent(V) + (V - cv::kClkVsat) / clk.RL + 0.5 * (V - cv::kClkVbeOn) * (1.0 / clk.R1 + 1.0 / clk.R2);
+    }
+    void ssDcChain(double V)
+    {
+        ssBd.ck.ext[0] = V; ssNz.ck.ext[0] = V; ssSd.ck.ext[0] = V; ssHh.ck.ext[0] = V; ssTom.ck.ext[0] = V; ssOut.ck.ext[0] = V;
+        ssBd.ck.ext[1] = 0.0; ssSd.ck.ext[1] = 0.0; ssHh.ck.ext[1] = 0.0; ssTom.ck.ext[1] = 0.0;
+        ssNz.ck.src[ssNz.iNoise].I = 0.0;
+        ssOut.ck.src[ssOut.iInj].I = 0.0;
+        for (int pass = 0; pass < 2; ++pass) {
+            ssNz.ck.ext[1] = ssSd.emitter(); ssNz.ck.ext[2] = ssHh.emitter();
+            ssNz.ck.solveDC();
+            ssSd.ck.ext[2] = ssNz.ck.v[NoiseSource::nSD]; ssHh.ck.ext[2] = ssNz.ck.v[NoiseSource::nHH];
+            ssSd.ck.solveDC(); ssHh.ck.solveDC();
+        }
+        ssBd.ck.solveDC();
+        ssTom.ck.solveDC();
+        ssOut.ck.ext[1] = ssBd.out(); ssOut.ck.ext[2] = ssSd.out(); ssOut.ck.ext[3] = ssHh.out(); ssOut.ck.ext[4] = ssTom.out();
+        ssOut.ck.solveDC();
+    }
+    // the DC solution of the whole system (circuits + supply) for the given controls -> opTgt
+    void ssSolve(const double* ctl)
+    {
+        ssNz.setTrims(ctl[0], ctl[1]);
+        ssBd.setTrims(ctl[4], ctl[3], ctl[2]);
+        ssHh.setVolume(ctl[5]);
+        const double sr[4] = { ssBd.seriesR(), ssSd.seriesR(), ssHh.seriesR(), ssTom.seriesR() };
+        for (int k = 0; k < 4; ++k) ssOut.setSeries(k, sr[k]);
+        ssOut.setVolumeFraction(ctl[7]);
+        Supply s = sup;
+        s.mix = ctl[9]; s.charge = ctl[8];
+        double Va = opCur[6].n > 0 ? opCur[6].x[3] : sup.va, Vr = opCur[6].n > 0 ? opCur[6].x[2] : sup.rail;
+        for (int it = 0; it < 8; ++it) {
+            ssDcChain(Va);
+            const double ia = ssBd.ck.railCurrent() + ssNz.ck.railCurrent() + ssSd.ck.railCurrent() + ssHh.ck.railCurrent()
+                            + ssTom.ck.railCurrent() + ssOut.ck.railCurrent();
+            s.settle(logicSteady(Vr), ia);
+            const bool done = std::fabs(s.va - Va) < 1e-10 && std::fabs(s.rail - Vr) < 1e-10;
+            Va = s.va; Vr = s.rail;
+            if (done) break;
+        }
+        opCapture(ssNz.ck, opTgt[0]); opCapture(ssSd.ck, opTgt[1]); opCapture(ssHh.ck, opTgt[2]);
+        opCapture(ssBd.ck, opTgt[3]); opCapture(ssTom.ck, opTgt[4]); opCapture(ssOut.ck, opTgt[5]);
+        OpVec& u = opTgt[6];
+        u.x[0] = s.vcap; u.x[1] = s.vp; u.x[2] = s.rail; u.x[3] = s.va; u.x[4] = s.isrc; u.n = 5;
+    }
+    void opControls(const Glide* tp, const Glide& vf, const Glide& ch, double mix, double* ctl) const
+    {
+        for (int k = 0; k < 7; ++k) ctl[k] = tp[k].cur;
+        ctl[7] = vf.cur; ctl[8] = ch.cur; ctl[9] = mix;
+    }
+    bool opMoving() const
+    {
+        if (sup.mix != sup.mixTarget || volFrac.moving() || charge.moving()) return true;
+        for (const auto& g : trimPos) if (g.moving()) return true;
+        return false;
+    }
+    // start a tracking segment of L host samples towards the DC solution at the controls L samples ahead
+    void opStart(int L)
+    {
+        Glide tp[7]; for (int k = 0; k < 7; ++k) tp[k] = trimPos[k];
+        Glide vf = volFrac, ch = charge;
+        double mix = sup.mix;
+        const double mixStep = 1.0 / (kSupplySwitchSec * fs);
+        for (int i = 0; i < L; ++i) {
+            for (auto& g : tp) g.step(aTrim);
+            vf.step(aVol); ch.step(aBat);
+            if (mix < sup.mixTarget) { mix += mixStep; if (mix > sup.mixTarget) mix = sup.mixTarget; }
+            else if (mix > sup.mixTarget) { mix -= mixStep; if (mix < sup.mixTarget) mix = sup.mixTarget; }
+        }
+        double ctl[10];
+        opControls(tp, vf, ch, mix, ctl);
+        double dmax = 0.0;
+        for (int k = 0; k < 10; ++k) dmax = std::max(dmax, std::fabs(ctl[k] - opCtl[k]));
+        if (dmax < 1e-10) { opLeft = 0; return; }
+        for (int k = 0; k < 10; ++k) opCtl[k] = ctl[k];
+        ssSolve(ctl);
+        const double inv = 1.0 / double(L);
+        for (int c = 0; c < 7; ++c) {
+            opStp[c].n = opTgt[c].n;
+            for (int i = 0; i < opTgt[c].n; ++i) opStp[c].x[i] = (opTgt[c].x[i] - opCur[c].x[i]) * inv;
+        }
+        opLeft = L;
+    }
+    // one host sample of the segment: the live state moves with the DC solution
+    void opApply()
+    {
+        opAddAll(nz.ck, opStp[0]); opAddAll(sd.ck, opStp[1]); opAddAll(hh.ck, opStp[2]);
+        opAddAll(bd.ck, opStp[3]); opAddAll(tom.ck, opStp[4]); opAddAll(out.ck, opStp[5]);
+        const int outNodes = int(sizeof(out.ck.v) / sizeof(out.ck.v[0]));
+        for (auto& o : via) opAdd(o.ck, opStp[5], outNodes, out.ck.nCap, false);
+        const double* d = opStp[6].x;
+        sup.vcap += d[0]; sup.vp += d[1]; sup.rail += d[2]; sup.va += d[3]; sup.isrc += d[4];
+        viaRail += d[3];
+        if (--opLeft == 0) { for (int c = 0; c < 7; ++c) opCur[c] = opTgt[c]; }
+        else for (int c = 0; c < 7; ++c) for (int i = 0; i < opStp[c].n; ++i) opCur[c].x[i] += opStp[c].x[i];
+    }
+    // after reset: the scratch circuits from the live ones at their DC point, the tracked solution for the controls in force
+    void opInit()
+    {
+        ssBd = bd; ssNz = nz; ssSd = sd; ssHh = hh; ssTom = tom; ssOut = out;
+        for (auto& o : opCur) o.n = 0;
+        opControls(trimPos, volFrac, charge, sup.mix, opCtl);
+        ssSolve(opCtl);
+        for (int c = 0; c < 7; ++c) opCur[c] = opTgt[c];
+        opLeft = 0;
+    }
+
     // reset(): every circuit at its DC operating point for the present supply, counter at step 0, tails cleared.
     void resetState(bool sequencerToo = true, bool benchStaged = false)
     {
@@ -389,6 +554,7 @@ struct EngineCore {
         iLogic = il; iAudio = ia;
         iQuiescent = ia + il;
         setRail(sup.va);
+        opInit();
         clk.restart(sup.rail);
         dcOut = out;
         for (auto& o : via) o.copyState(dcOut);
@@ -528,7 +694,7 @@ struct EngineCore {
         const double vo[kVoices] = { bd.out(), sd.out(), hh.out(), tom.out() };
         for (int v = 0; v < kVoices; ++v) out.ck.ext[1 + v] = vo[v];
         // what S (as the voices saw it) leaked into each voice's output node; the direct outs use the rest
-        const double dRail = V_a - vaOp;
+        const double dRail = V_a - vaOp - (opCur[6].x[3] - opVaSnap);     // the hits' rail movement, not the tracked one
         shBd.stepFast(sPrev, dRail); shSd.stepFast(sPrev, dRail); shHh.stepFast(sPrev, dRail); shTom.stepFast(sPrev, dRail);
         voIso[0] = vo[0] - shBd.node(BassDrum::nO);
         voIso[1] = vo[1] - shSd.node(Gate::nH2);
@@ -581,6 +747,7 @@ struct EngineCore {
     {
         bdOp = bd; sdOp = sd; hhOp = hh; tomOp = tom;
         vaOp = sup.va; viaRail = sup.va;
+        opVaSnap = opCur[6].x[3];
         shBd.valid = shSd.valid = shHh.valid = shTom.valid = false;
         refreshShadows();
         shBd.clear(); shSd.clear(); shHh.clear(); shTom.clear();
@@ -727,15 +894,16 @@ void EngineCore::process(const HostInfo& host, const Event* events, int numEvent
     const bool directVia = param[kDirectMode] >= 0.5;
     const bool velMode = param[kVelocity] >= 0.5;
     sup.mixTarget = param[kSupply] >= 0.5 ? 1.0 : 0.0;
-    for (int k = 0; k < 7; ++k) trimPos[k].target = trimTarget(k);
-    tempoPlain.target = param[kTempo];
-    volFrac.target = volumeFraction(param[kVolume]);
-    charge.target = param[kBattery] * 0.01;
+    {
+        bool changed = false;
+        for (int k = 0; k < 7; ++k) changed |= trimPos[k].setBlockTarget(trimTarget(k), numSamples);
+        tempoPlain.setBlockTarget(param[kTempo], numSamples);
+        changed |= volFrac.setBlockTarget(volumeFraction(param[kVolume]), numSamples);
+        changed |= charge.setBlockTarget(param[kBattery] * 0.01, numSamples);
+        if (changed || tempoPlain.moving() || sup.mix != sup.mixTarget) glideActive = true;
+    }
     const double bypassTarget = param[kBypass] >= 0.5 ? 0.0 : 1.0;
 
-    const double aTrim = 1.0 - std::exp(-1.0 / (kTrimSmoothSec * fs));
-    const double aVol = 1.0 - std::exp(-1.0 / (kVolumeSmoothSec * fs));
-    const double aBat = 1.0 - std::exp(-1.0 / (kBatterySmoothSec * fs));
     const double bypassStep = 1.0 / (kBypassSec * fs);
     const double directStep = 1.0 / (kDirectXfadeSec * fs);
     const double envRel = std::exp(-1.0 / (kEnvRelease * fs));
@@ -781,11 +949,17 @@ void EngineCore::process(const HostInfo& host, const Event* events, int numEvent
         // ---- smoothed physical positions ----
         // CPU pass: the circuits' resistances are re-applied only when a smoothed position moved (applying unchanged
         // positions writes the same values: bit-identical); resetState() and the swap apply them themselves
+        // operating-point tracking (review pass 1), then the glided physical positions
         bool moved = false;
-        for (auto& s : trimPos) { const double o = s.cur; s.step(aTrim); moved |= s.cur != o; }
-        { const double o = tempoPlain.cur; tempoPlain.step(aTrim); moved |= tempoPlain.cur != o; }
-        { const double o = volFrac.cur; volFrac.step(aVol); moved |= volFrac.cur != o; }
-        charge.step(aBat);
+        if (glideActive) {                                // nothing to do while every control rests
+            if (opLeft == 0 && opMoving()) opStart(std::max(1, int(kOpSegmentSec * fs)));
+            if (opLeft > 0) opApply();
+            for (auto& s : trimPos) { const double o = s.cur; s.step(aTrim); moved |= s.cur != o; }
+            { const double o = tempoPlain.cur; tempoPlain.step(aTempo); moved |= tempoPlain.cur != o; }
+            { const double o = volFrac.cur; volFrac.step(aVol); moved |= volFrac.cur != o; }
+            charge.step(aBat);
+            glideActive = opLeft > 0 || opMoving() || tempoPlain.moving();
+        }
         sup.charge = charge.cur;
         if (moved || trimsDirty) { applyTrimsToCircuits(); trimsDirty = false; }
 
@@ -1011,6 +1185,10 @@ void Engine::prepare(double sampleRate, int maxBlock)
     // off-line (kSettleSec) so the first block starts at the running idle state (no start-up transient).
     Impl& I = *impl;
     I.fs = sampleRate > 1000.0 ? sampleRate : 48000.0;
+    I.aTrim = 1.0 - std::exp(-1.0 / (kTrimGlideSec * I.fs));
+    I.aTempo = 1.0 - std::exp(-1.0 / (kTempoGlideSec * I.fs));
+    I.aVol = 1.0 - std::exp(-1.0 / (kVolumeGlideSec * I.fs));
+    I.aBat = 1.0 - std::exp(-1.0 / (kBatteryGlideSec * I.fs));
     I.maxBlock = maxBlock > 0 ? maxBlock : 512;
     I.sampleClock = 0;
     for (auto& h : I.lastHit) h = 0;
