@@ -1,0 +1,6 @@
+build*/
+vendor/
+dist/
+logs/
+*.pyc
+.DS_Store
