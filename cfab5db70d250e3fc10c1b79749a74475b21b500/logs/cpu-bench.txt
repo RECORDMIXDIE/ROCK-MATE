@@ -1,0 +1,27 @@
+== machine: Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz, 4 logical CPUs, macOS 15.8.3 (GitHub runner, shared host)
+== engine: OPTIMISED, slice x86_64
+rm_cpu_bench: 8 s of audio per case; one instance; SYNC 120 BPM, playing; unit 0417; defaults otherwise
+case                                   rate  block   OS      cpu s/s  worst block %
+D ROCK BEAT, 4 direct outs            44100    512   1x       0.0952           20.9
+D ROCK BEAT, 4 direct outs            44100    512   2x       0.1902           46.4
+D ROCK BEAT, 4 direct outs            44100    512   4x       0.3500           69.7
+D ROCK BEAT, 4 direct outs            48000    512   1x       0.1053           22.9
+D ROCK BEAT, 4 direct outs            48000    512   2x       0.1999           40.4
+D ROCK BEAT, 4 direct outs            48000    512   4x       0.4078          212.7
+D ROCK BEAT, 4 direct outs            88200    512   1x       0.2733          248.0
+D ROCK BEAT, 4 direct outs            88200    512   2x       0.5808          344.8
+D ROCK BEAT, 4 direct outs            88200    512   4x       0.8078          168.4
+D ROCK BEAT, 4 direct outs            96000    512   1x       0.3002          391.6
+D ROCK BEAT, 4 direct outs            96000    512   2x       0.4056          127.8
+D ROCK BEAT, 4 direct outs            96000    512   4x       0.7649          362.3
+D ROCK BEAT, 4 direct outs           192000    512   1x       0.4164          135.2
+D ROCK BEAT, 4 direct outs           192000    512   2x       0.8916          992.0
+D ROCK BEAT, 4 direct outs            48000     64   1x       0.1217          328.1
+E FOUR BEAT + SOLO held (dense)       48000     64   1x       0.1273          145.3
+D ROCK BEAT, main out only            48000    512   1x       0.1143           25.7
+D ROCK BEAT, 4 direct outs            88200     64   1x       0.2450           88.3
+E FOUR BEAT + SOLO held (dense)       88200     64   1x       0.2878          107.6
+D ROCK BEAT, main out only            88200    512   1x       0.2343          223.4
+D ROCK BEAT, 4 direct outs            96000     64   1x       0.2457          212.0
+E FOUR BEAT + SOLO held (dense)       96000     64   1x       0.2743          103.1
+D ROCK BEAT, main out only            96000    512   1x       0.2559           58.3

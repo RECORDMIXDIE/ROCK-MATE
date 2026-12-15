@@ -1,0 +1,430 @@
+== package
+-rw-r--r--  1 runner  staff  4072168 Dec 15 14:47 dist/RECORDMIXDIE_ROCK-MATE_0.1.0_macOS_Universal_PREVIEW.pkg
+== sha256
+a588443bb68e4ec9d37c97aac6a0dbc0fcce9036c7e159a7087f5202375fe30f  dist/RECORDMIXDIE_ROCK-MATE_0.1.0_macOS_Universal_PREVIEW.pkg
+== lipo -archs
+x86_64 arm64
+== minimum OS (otool -l)
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform 1
+    minos 11.0
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform 1
+    minos 11.0
+== linked libraries
+/var/folders/kv/x00mssp103lc4kl5y1j8gn_h0000gn/T/tmp.jc2wfRvBNb/expanded/Payload/ROCK-MATE.vst3/Contents/MacOS/ROCK-MATE (architecture x86_64):
+	/System/Library/Frameworks/CoreAudio.framework/Versions/A/CoreAudio (compatibility version 1.0.0, current version 1.0.0)
+	/System/Library/Frameworks/CoreMIDI.framework/Versions/A/CoreMIDI (compatibility version 1.0.0, current version 69.0.0)
+	/System/Library/Frameworks/AudioToolbox.framework/Versions/A/AudioToolbox (compatibility version 1.0.0, current version 1000.0.0)
+	/System/Library/Frameworks/Accelerate.framework/Versions/A/Accelerate (compatibility version 1.0.0, current version 4.0.0)
+	/System/Library/Frameworks/Metal.framework/Versions/A/Metal (compatibility version 1.0.0, current version 368.12.0, weak)
+	/System/Library/Frameworks/MetalKit.framework/Versions/A/MetalKit (compatibility version 1.0.0, current version 168.6.0, weak)
+	/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore (compatibility version 1.2.0, current version 1.11.0)
+	/System/Library/Frameworks/Cocoa.framework/Versions/A/Cocoa (compatibility version 1.0.0, current version 24.0.0)
+	/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation (compatibility version 300.0.0, current version 3502.1.255)
+	/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit (compatibility version 1.0.0, current version 275.0.0)
+	/System/Library/Frameworks/Security.framework/Versions/A/Security (compatibility version 1.0.0, current version 61439.120.27)
+	/System/Library/Frameworks/WebKit.framework/Versions/A/WebKit (compatibility version 1.0.0, current version 621.2.5)
+	/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 1900.180.0)
+	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1351.0.0)
+	/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit (compatibility version 45.0.0, current version 2575.60.5)
+	/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices (compatibility version 1.0.0, current version 65.0.0)
+	/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (compatibility version 150.0.0, current version 3502.1.255)
+	/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics (compatibility version 64.0.0, current version 1889.5.3)
+	/System/Library/Frameworks/CoreImage.framework/Versions/A/CoreImage (compatibility version 1.0.1, current version 6.0.0)
+	/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices (compatibility version 1.0.0, current version 1226.0.0)
+	/System/Library/Frameworks/CoreText.framework/Versions/A/CoreText (compatibility version 1.0.0, current version 844.5.0)
+	/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo (compatibility version 1.2.0, current version 1.5.0)
+	/System/Library/Frameworks/ImageIO.framework/Versions/A/ImageIO (compatibility version 1.0.0, current version 1.0.0)
+	/usr/lib/libobjc.A.dylib (compatibility version 1.0.0, current version 228.0.0)
+/var/folders/kv/x00mssp103lc4kl5y1j8gn_h0000gn/T/tmp.jc2wfRvBNb/expanded/Payload/ROCK-MATE.vst3/Contents/MacOS/ROCK-MATE (architecture arm64):
+	/System/Library/Frameworks/CoreAudio.framework/Versions/A/CoreAudio (compatibility version 1.0.0, current version 1.0.0)
+	/System/Library/Frameworks/CoreMIDI.framework/Versions/A/CoreMIDI (compatibility version 1.0.0, current version 69.0.0)
+	/System/Library/Frameworks/AudioToolbox.framework/Versions/A/AudioToolbox (compatibility version 1.0.0, current version 1000.0.0)
+	/System/Library/Frameworks/Accelerate.framework/Versions/A/Accelerate (compatibility version 1.0.0, current version 4.0.0)
+	/System/Library/Frameworks/Metal.framework/Versions/A/Metal (compatibility version 1.0.0, current version 368.12.0, weak)
+	/System/Library/Frameworks/MetalKit.framework/Versions/A/MetalKit (compatibility version 1.0.0, current version 168.6.0, weak)
+	/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore (compatibility version 1.2.0, current version 1.11.0)
+	/System/Library/Frameworks/Cocoa.framework/Versions/A/Cocoa (compatibility version 1.0.0, current version 24.0.0)
+	/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation (compatibility version 300.0.0, current version 3502.1.255)
+	/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit (compatibility version 1.0.0, current version 275.0.0)
+	/System/Library/Frameworks/Security.framework/Versions/A/Security (compatibility version 1.0.0, current version 61439.120.27)
+	/System/Library/Frameworks/WebKit.framework/Versions/A/WebKit (compatibility version 1.0.0, current version 621.2.5)
+	/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 1900.180.0)
+	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1351.0.0)
+	/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit (compatibility version 45.0.0, current version 2575.60.5)
+	/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices (compatibility version 1.0.0, current version 65.0.0)
+	/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (compatibility version 150.0.0, current version 3502.1.255)
+	/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics (compatibility version 64.0.0, current version 1889.5.3)
+	/System/Library/Frameworks/CoreImage.framework/Versions/A/CoreImage (compatibility version 1.0.1, current version 6.0.0)
+	/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices (compatibility version 1.0.0, current version 1226.0.0)
+	/System/Library/Frameworks/CoreText.framework/Versions/A/CoreText (compatibility version 1.0.0, current version 844.5.0)
+	/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo (compatibility version 1.2.0, current version 1.5.0)
+	/System/Library/Frameworks/ImageIO.framework/Versions/A/ImageIO (compatibility version 1.0.0, current version 1.0.0)
+	/usr/lib/libobjc.A.dylib (compatibility version 1.0.0, current version 228.0.0)
+== exported VST3 entry points (x86_64)
+000000000000ca20 T _GetPluginFactory
+000000000000c850 T _bundleEntry
+000000000000c9a0 T _bundleExit
+== exported VST3 entry points (arm64)
+000000000000cc14 T _GetPluginFactory
+000000000000ca1c T _bundleEntry
+000000000000cb78 T _bundleExit
+== Info.plist
+{
+  "CFBundleDisplayName" => "ROCK-MATE"
+  "CFBundleExecutable" => "ROCK-MATE"
+  "CFBundleIconFile" => ""
+  "CFBundleIdentifier" => "com.recordmixdie.rockmate"
+  "CFBundleName" => "ROCK-MATE"
+  "CFBundlePackageType" => "BNDL"
+  "CFBundleShortVersionString" => "0.1.0"
+  "CFBundleSignature" => "????"
+  "CFBundleVersion" => "0.1.0"
+  "NSHighResolutionCapable" => 1
+  "NSHumanReadableCopyright" => ""
+}
+== PkgInfo
+BNDL????
+== Resources
+total 64
+drwxr-xr-x  8 runner  staff   256 Dec 15 14:46 .
+drwxr-xr-x  7 runner  staff   224 Dec 15 14:40 ..
+-rw-r--r--  1 runner  staff     5 Dec 15 14:37 EDITOR.txt
+-rw-r--r--  1 runner  staff  1245 Dec 15 14:46 ENGINE_SOURCE.txt
+-rw-r--r--  1 runner  staff    10 Dec 15 14:37 ENGINE.txt
+-rw-r--r--  1 runner  staff  1365 Dec 15 14:40 moduleinfo.json
+-rw-r--r--  1 runner  staff  4388 Dec 15 14:37 OFL-archivo.txt
+-rw-r--r--  1 runner  staff  4456 Dec 15 14:37 OFL-ibmplexmono.txt
+== ENGINE / EDITOR
+OPTIMISED
+FULL
+== ENGINE_SOURCE
+kind: OPTIMISED
+note: the CPU expert's optimised drop-in for the reference engine (same contract header).
+assembled from: /home/claude/rockmate-work/cpu/dsp, /home/claude/rockmate-work/cpu/dsp/RmParams.cpp, /home/claude/rockmate-work/EngineAPI.h
+sha256:
+06f11513b15a010bcaad000c9c2dd8f7a59be877ad4608a20b24b242b8227933  dsp/RmAnalog.h
+1a26d29664952b6b547b4412623ef00d38c560d6797e805dee1e2d8739cf5a94  dsp/RmCircuitValues.h
+40089fe28be8113f84e1e0e9d57a20ccb3f471099f7ee449c5d8eeaae334d913  dsp/RmClock.h
+39745e13946d4c1708512e9313ed62b5e819c1a4dd7f72ec7e1f9f28bfad11b4  dsp/RmEngine.cpp
+8f81abd462140a478ac2a45e6e003d50d397b00bbc662b08eb57ce9a71c6d5c0  dsp/RmExtras.h
+a9527eb5329a6362c0e19267ca179d30d1288be58ab186e03b93112da9bf9282  dsp/RmMna.h
+82e0e8169a84e43948ca176696e2e76f3b328d68ff48f6b258fa86c0298e29dc  dsp/RmOversampling.h
+913b4a0c520c8ef81794ce4216df6c0880ca211902424e83d2e0797904e399c9  dsp/RmSupply.h
+eef1914e1ae94064f24cda1e8d9b3ca6d74e255783a2180068c32b26f5afd8ba  dsp/RmTrigger.h
+fd443e820e51672a552003bcc6dd4bf8fc3d0fd1d92489095cc7b07e08371997  dsp/RmUnit.h
+f8bd3a3ec84c80c77f327a211c237d442b43acd209b03bfda9728f8a80816e61  engine/EngineAPI.h
+da29011f72b3370290d94dd273f66180718fe98409601664ea7c9c61d818e4c7  engine/RmParams.cpp
+== moduleinfo.json
+{
+  "Name": "ROCK-MATE",
+  "Version": "0.1.0",
+  "Factory Info": {
+    "Vendor": "RECORDMIXDIE",
+    "URL": "",
+    "E-Mail": "",
+    "Flags": {
+      "Unicode": true,
+      "Classes Discardable": false,
+      "Component Non Discardable": false,
+    },
+  },
+  "Classes": [
+    {
+      "CID": "ABCDEF019182FAEB526D6478526B6D74",
+      "Category": "Audio Module Class",
+      "Name": "ROCK-MATE",
+      "Vendor": "RECORDMIXDIE",
+      "Version": "0.1.0",
+      "SDKVersion": "VST 3.7.12",
+      "Sub Categories": [
+        "Instrument",
+        "Drum",
+      ],
+      "Class Flags": 2,
+      "Cardinality": 2147483647,
+      "Snapshots": [
+      ],
+    },
+    {
+      "CID": "ABCDEF011234ABCD526D6478526B6D74",
+      "Category": "Component Controller Class",
+      "Name": "ROCK-MATE",
+      "Vendor": "RECORDMIXDIE",
+      "Version": "0.1.0",
+      "SDKVersion": "VST 3.7.12",
+      "Sub Categories": [
+        "Instrument",
+        "Drum",
+      ],
+      "Class Flags": 2,
+      "Cardinality": 2147483647,
+      "Snapshots": [
+      ],
+    },
+    {
+      "CID": "ABCDEF01C0DEF00D526D6478526B6D74",
+      "Category": "Plugin Compatibility Class",
+      "Name": "ROCK-MATE",
+      "Vendor": "RECORDMIXDIE",
+      "Version": "0.1.0",
+      "SDKVersion": "VST 3.7.12",
+      "Class Flags": 0,
+      "Cardinality": 2147483647,
+      "Snapshots": [
+      ],
+    },
+  ],
+}== codesign -dv
+Executable=/private/var/folders/kv/x00mssp103lc4kl5y1j8gn_h0000gn/T/tmp.jc2wfRvBNb/expanded/Payload/ROCK-MATE.vst3/Contents/MacOS/ROCK-MATE
+Identifier=com.recordmixdie.rockmate
+Format=bundle with Mach-O universal (x86_64 arm64)
+CodeDirectory v=20400 size=40594 flags=0x2(adhoc) hashes=1262+3 location=embedded
+VersionPlatform=1
+VersionMin=720896
+VersionSDK=984320
+Hash type=sha256 size=32
+CandidateCDHash sha256=1eaf1850bd0fe31c3cd75ddea50a4622518263ec
+CandidateCDHashFull sha256=1eaf1850bd0fe31c3cd75ddea50a4622518263eca7c74f09263361fad9abf120
+Hash choices=sha256
+CMSDigest=1eaf1850bd0fe31c3cd75ddea50a4622518263eca7c74f09263361fad9abf120
+CMSDigestType=2
+Executable Segment base=0
+Executable Segment limit=4100096
+Executable Segment flags=0x0
+Page size=4096
+CDHash=1eaf1850bd0fe31c3cd75ddea50a4622518263ec
+Signature=adhoc
+Info.plist entries=11
+TeamIdentifier=not set
+Sealed Resources version=2 rules=13 files=6
+Internal requirements count=0 size=12
+== codesign --verify
+/var/folders/kv/x00mssp103lc4kl5y1j8gn_h0000gn/T/tmp.jc2wfRvBNb/expanded/Payload/ROCK-MATE.vst3: valid on disk
+/var/folders/kv/x00mssp103lc4kl5y1j8gn_h0000gn/T/tmp.jc2wfRvBNb/expanded/Payload/ROCK-MATE.vst3: satisfies its Designated Requirement
+== pkgutil --payload-files
+.
+./ROCK-MATE.vst3
+./ROCK-MATE.vst3/Contents
+./ROCK-MATE.vst3/Contents/_CodeSignature
+./ROCK-MATE.vst3/Contents/_CodeSignature/CodeResources
+./ROCK-MATE.vst3/Contents/MacOS
+./ROCK-MATE.vst3/Contents/MacOS/ROCK-MATE
+./ROCK-MATE.vst3/Contents/Resources
+./ROCK-MATE.vst3/Contents/Resources/OFL-ibmplexmono.txt
+./ROCK-MATE.vst3/Contents/Resources/EDITOR.txt
+./ROCK-MATE.vst3/Contents/Resources/ENGINE_SOURCE.txt
+./ROCK-MATE.vst3/Contents/Resources/ENGINE.txt
+./ROCK-MATE.vst3/Contents/Resources/OFL-archivo.txt
+./ROCK-MATE.vst3/Contents/Resources/moduleinfo.json
+./ROCK-MATE.vst3/Contents/Info.plist
+./ROCK-MATE.vst3/Contents/PkgInfo
+== pkgutil --check-signature (expected: no signature)
+Package "RECORDMIXDIE_ROCK-MATE_0.1.0_macOS_Universal_PREVIEW.pkg":
+   Status: no signature
+== PackageInfo
+<?xml version="1.0" encoding="utf-8"?>
+<pkg-info overwrite-permissions="true" relocatable="false" identifier="com.recordmixdie.rockmate.vst3.pkg" postinstall-action="none" version="0.1.0" format-version="2" generator-version="InstallCmds-860.14 (24H241)" install-location="/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE" auth="root">
+    <payload numberOfFiles="16" installKBytes="9822"/>
+    <bundle path="./ROCK-MATE.vst3" id="com.recordmixdie.rockmate" CFBundleShortVersionString="0.1.0" CFBundleVersion="0.1.0"/>
+    <bundle-version/>
+    <upgrade-bundle>
+        <bundle id="com.recordmixdie.rockmate"/>
+    </upgrade-bundle>
+    <update-bundle/>
+    <atomic-update-bundle/>
+    <strict-identifier>
+        <bundle id="com.recordmixdie.rockmate"/>
+    </strict-identifier>
+    <relocate/>
+    <scripts>
+        <preinstall file="./preinstall" timeout="600"/>
+        <postinstall file="./postinstall" timeout="600"/>
+    </scripts>
+</pkg-info>== preinstall
+#!/bin/sh
+# ROCK-MATE installer (RECORDMIXDIE): runs as root on the Mac BEFORE the payload is written.
+#  1. The vendor folder is spelled exactly RECORDMIXDIE (master BR03). macOS volumes are normally case-INsensitive: a
+#     folder created earlier as "RecordMixDie" IS the install folder there, and Installer would write into it and keep
+#     its wrong spelling. Such a folder is renamed to RECORDMIXDIE in two steps (its other plug-ins move with it).
+#  2. Removes a ROCK-MATE.vst3 already at the install path, so the new one replaces it cleanly (no stale file of an older
+#     version stays inside the bundle and gets sealed into it).
+#  3. Removes stray copies of the plug-in in OTHER vendor folders spelled like RECORDMIXDIE with different spacing or
+#     punctuation ("RECORD MIX DIE", "Record-Mix-Die", or a different case on a case-sensitive volume), and directly in
+#     /Library/Audio/Plug-Ins/VST3, so a host cannot load an old copy instead. Such a folder is removed only if it is
+#     then empty. Nothing else is touched: user presets (~/Library/Application Support/RECORDMIXDIE/ROCK-MATE) stay.
+# Results go to the Installer log (/var/log/install.log) and to /Library/Logs/RECORDMIXDIE/ROCK-MATE install.log.
+# Every path is quoted. It never fails the installation.
+VST3="/Library/Audio/Plug-Ins/VST3"
+V="$VST3/RECORDMIXDIE"
+B="$V/ROCK-MATE.vst3"
+LOGDIR="/Library/Logs/RECORDMIXDIE"
+LOG="$LOGDIR/ROCK-MATE install.log"
+/bin/mkdir -p "$LOGDIR" 2>/dev/null
+/usr/bin/touch "$LOG" 2>/dev/null || LOG=/dev/null
+say() { echo "ROCK-MATE: $*"; echo "$(/bin/date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG" 2>/dev/null; }
+norm() { printf '%s' "$1" | /usr/bin/tr '[:upper:]' '[:lower:]' | /usr/bin/tr -cd 'a-z0-9'; }
+
+say "preinstall started (installer target: ${3:-/})"
+/bin/mkdir -p "$VST3"
+
+# 1. the exact spelling of the vendor folder
+if [ -d "$V" ]; then
+  actual="$(/bin/ls "$VST3" | /usr/bin/grep -i -x 'recordmixdie' | /usr/bin/head -n 1)"
+  if [ -n "$actual" ] && [ "$actual" != "RECORDMIXDIE" ]; then
+    if /bin/mv "$VST3/$actual" "$VST3/.rmd-rename-$$" && /bin/mv "$VST3/.rmd-rename-$$" "$V"; then
+      say "renamed the vendor folder \"$actual\" to RECORDMIXDIE"
+    else
+      say "WARNING: could not rename the vendor folder \"$actual\" to RECORDMIXDIE"
+    fi
+  else
+    say "vendor folder: $V"
+  fi
+else
+  say "vendor folder: $V (new)"
+fi
+
+# 2. the previous copy at the install path
+if [ -e "$B" ] || [ -L "$B" ]; then
+  old="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$B/Contents/Info.plist" 2>/dev/null)"
+  if /bin/rm -rf "$B" && [ ! -e "$B" ]; then
+    say "removed the previous copy at $B (version ${old:-unknown})"
+  else
+    say "WARNING: could not remove the previous copy at $B; the new files will be written over it"
+  fi
+else
+  say "no previous copy at $B"
+fi
+
+# 3. stray copies elsewhere under /Library/Audio/Plug-Ins/VST3
+vinode="$(/usr/bin/stat -f '%i' "$V" 2>/dev/null)"
+for d in "$VST3"/*; do
+  [ -d "$d" ] || continue
+  name="$(/usr/bin/basename "$d")"
+  case "$name" in *.vst3)
+    case "$(norm "$name")" in rockmatevst3)
+      /bin/rm -rf "$d" && say "removed a stray copy directly in the VST3 folder: $d" ;;
+    esac
+    continue ;;
+  esac
+  [ "$(norm "$name")" = "recordmixdie" ] || continue
+  [ -n "$vinode" ] && [ "$(/usr/bin/stat -f '%i' "$d" 2>/dev/null)" = "$vinode" ] && continue   # the install folder itself
+  for s in "$d"/*; do
+    [ -e "$s" ] || continue
+    case "$(norm "$(/usr/bin/basename "$s")")" in rockmatevst3)
+      /bin/rm -rf "$s" && say "removed a stray copy in a misspelled vendor folder: $s" ;;
+    esac
+  done
+  if /bin/rmdir "$d" 2>/dev/null; then say "removed the empty misspelled vendor folder: $d"
+  else say "NOTE: the misspelled vendor folder $d holds other files and was left in place"; fi
+done
+say "preinstall finished"
+exit 0
+== postinstall
+#!/bin/sh
+# ROCK-MATE installer (RECORDMIXDIE): runs as root on the Mac after the payload is in place.
+#  1. Owner root:wheel, readable by everyone, writable by root only, no quarantine or other extended attributes, a fresh
+#     modification time (hosts rescan a changed bundle).
+#  2. VERIFIES the installed bundle (codesign --verify --deep --strict). The package carries the bundle already sealed
+#     (a bundle-level ad hoc signature and its resource seal), so in the normal case nothing is signed here. Only if the
+#     bundle does not verify is an ad hoc re-sign attempted (codesign --force --deep --sign -) and verified again.
+#     (History: HARTMAN LIMITER's cross-built bundle arrived unsealed and did not show up in Live. ROCK-MATE is built
+#     natively on a GitHub macOS runner and sealed there by codesign; this path is the safety net.)
+#  3. Reports the installed architectures and any OTHER copies of the plugin that a host could pick up instead.
+# Every command used is part of macOS itself (no Xcode, no Command Line Tools): mkdir, touch, date, chmod, chown, xattr,
+# stat, grep, tr, file, uname, sw_vers, cat, sed, codesign. Verifying needs nothing else; SIGNING a binary can need the
+# developer tools, which is why it is not done in the normal path.
+# Results go to the Installer log (/var/log/install.log) and to /Library/Logs/RECORDMIXDIE/ROCK-MATE install.log.
+# Every path is quoted. It never fails the installation: the payload is already in place, so a failed step here must not
+# turn a correct installation into a failed one. But a failure is never reported as success either: the log says which
+# path was taken ("path taken: ARRIVED SEALED" or "path taken: RE-SIGN ATTEMPT"); a failure is a line that begins
+# "ERROR:" (a failed re-sign: "ERROR: RE-SIGN FAILED"); and the last line is either "postinstall finished: OK (0 errors)"
+# or "postinstall finished WITH n ERROR(S)". scripts/verify_install_macos.sh reads exactly these lines.
+V="/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE"
+B="/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3"
+BIN="$B/Contents/MacOS/ROCK-MATE"
+LOGDIR="/Library/Logs/RECORDMIXDIE"
+LOG="$LOGDIR/ROCK-MATE install.log"
+/bin/mkdir -p "$LOGDIR" 2>/dev/null
+/usr/bin/touch "$LOG" 2>/dev/null || LOG=/dev/null
+ERRORS=0
+say() { echo "ROCK-MATE: $*"; echo "$(/bin/date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG" 2>/dev/null; }
+err() { ERRORS=$((ERRORS + 1)); say "ERROR: $*"; }
+finish() {
+  if [ "$ERRORS" -eq 0 ]; then say "postinstall finished: OK (0 errors)"
+  else say "postinstall finished WITH $ERRORS ERROR(S): see the ERROR lines above (this log: $LOG)"; fi
+  exit 0
+}
+
+say "postinstall started (installer target: ${3:-/})"
+[ -d "$B" ] || { err "$B not found after install"; finish; }
+[ -f "$BIN" ] || err "$BIN missing"
+/bin/chmod go+rx "$V" 2>/dev/null
+/usr/sbin/chown -R root:wheel "$B"
+/bin/chmod -R u+rwX,go+rX,go-w "$B"
+/usr/bin/xattr -cr "$B" 2>/dev/null
+/usr/bin/touch "$B"
+# Say what the result is, so the log can be read without the Mac: owner and mode, quarantine.
+say "owner and mode: bundle $(/usr/bin/stat -f '%Su:%Sg %Sp' "$B" 2>&1); binary $(/usr/bin/stat -f '%Su:%Sg %Sp' "$BIN" 2>&1)"
+if /usr/bin/xattr -lr "$B" 2>/dev/null | /usr/bin/grep -q "com.apple.quarantine"; then
+  err "a com.apple.quarantine attribute is still on the bundle (xattr -cr did not clear it). To repair: sudo xattr -cr \"$B\""
+else
+  say "quarantine: none on the bundle"
+fi
+# The bundle arrives SEALED: the package carries a bundle-level ad hoc signature and its resource seal (made when the
+# package was built: on a Mac by codesign, on Linux by scripts/adhoc_seal_bundle_on_linux.py). So the normal path only
+# VERIFIES, which needs nothing but macOS itself, and signs nothing. Nothing in the normal path can ask for Apple's
+# developer tools. Only if the installed bundle does not verify is a re-sign attempted; signing a binary can need the
+# developer tools (codesign runs codesign_allocate), so that attempt may fail on a Mac without them, and may make macOS
+# offer to install them. Whichever path is taken, the log says so.
+OUT="$(/usr/bin/codesign --verify --deep --strict "$B" 2>&1)"; RC=$?
+if [ "$RC" -eq 0 ]; then
+  say "verify: OK (codesign exit 0): the installed bundle verifies (--deep --strict)"
+  say "path taken: ARRIVED SEALED. The bundle verified as installed; nothing was signed on this Mac."
+else
+  say "verify: the bundle as installed does NOT verify (codesign --verify --deep --strict exit $RC): $OUT"
+  say "path taken: RE-SIGN ATTEMPT (the bundle did not verify as installed)"
+  if [ -d /Library/Developer/CommandLineTools ] || [ -d /Applications/Xcode.app ]; then
+    say "developer tools folder: present (/Library/Developer/CommandLineTools or /Applications/Xcode.app)"
+  else
+    say "developer tools folder: ABSENT (neither /Library/Developer/CommandLineTools nor /Applications/Xcode.app): the re-sign is likely to fail"
+  fi
+  OUT="$(/usr/bin/codesign --force --deep --sign - "$B" 2>&1)"; RC=$?
+  [ -n "$OUT" ] && say "codesign --force --deep --sign -: $OUT"
+  if [ "$RC" -eq 0 ]; then
+    say "re-sign: OK (codesign exit 0): bundle sealed (ad hoc): $B"
+    OUT="$(/usr/bin/codesign --verify --deep --strict "$B" 2>&1)"; RC=$?
+    [ -n "$OUT" ] && say "codesign --verify --deep --strict: $OUT"
+    if [ "$RC" -eq 0 ]; then
+      say "verify: OK (codesign exit 0): the installed bundle verifies (--deep --strict)"
+    else
+      err "RE-SIGN FAILED (codesign --verify --deep --strict exit $RC after the re-sign): the installed bundle does NOT verify."
+      say "       To repair: sudo codesign --force --deep --sign - \"$B\"   then: codesign --verify --deep --strict \"$B\""
+    fi
+  else
+    err "RE-SIGN FAILED (codesign --force --deep --sign - exit $RC). The bundle does NOT verify and was NOT re-sealed on this Mac."
+    say "       A host may refuse to load it or not list it. To repair: sudo codesign --force --deep --sign - \"$B\""
+  fi
+fi
+# /usr/bin/file is part of macOS; lipo is not (without the developer tools /usr/bin/lipo is a placeholder that asks to
+# install them), so the architectures are read with file.
+say "binary: $(/usr/bin/file -b "$BIN" 2>&1 | /usr/bin/tr '\n' ' '); this Mac: $(/usr/bin/uname -m); macOS $(/usr/bin/sw_vers -productVersion 2>/dev/null)"
+say "engine: $(/bin/cat "$B/Contents/Resources/ENGINE.txt" 2>/dev/null), editor: $(/bin/cat "$B/Contents/Resources/EDITOR.txt" 2>/dev/null), engine source: $(/usr/bin/sed -n 's/^kind: //p' "$B/Contents/Resources/ENGINE_SOURCE.txt" 2>/dev/null)"
+# Other copies a host may scan (the preinstall removed strays under /Library/Audio/Plug-Ins/VST3; user folders are never
+# touched): any other ROCK-MATE.vst3 a host could load instead is reported.
+for other in "/Library/Audio/Plug-Ins/VST3/ROCK-MATE.vst3" /Library/Audio/Plug-Ins/VST3/*/*"ROCK-MATE.vst3" \
+             /Users/*/Library/Audio/Plug-Ins/VST3/*"ROCK-MATE.vst3" /Users/*/Library/Audio/Plug-Ins/VST3/*/*"ROCK-MATE.vst3"; do
+  [ -d "$other" ] || continue
+  [ "$other" = "$B" ] && continue
+  say "NOTE: another copy exists at $other (a host may load it instead; remove it if it is old)"
+done
+say "vendor folder as named on disk: $(/bin/ls /Library/Audio/Plug-Ins/VST3 | /usr/bin/grep -i -x 'recordmixdie' | /usr/bin/tr '\n' ' ')"
+finish
+
+SLICES: x86_64 and arm64 compiled; both inspected here (lipo, otool, nm, codesign). Only x86_64 is EXECUTED in this workflow (Intel runner).
+SIGNING STATUS: ad hoc signature only. No Developer ID signature, not notarised. No repository secret is used.
+QUALIFICATION: built, inspected, installed and checked on a GitHub macOS 15 Intel runner. Not loaded in any DAW by this workflow.
+pluginval: RAN, PASSED (strictness 8, x86_64 native)
