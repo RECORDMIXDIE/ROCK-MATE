@@ -194,4 +194,8 @@ if(RM_BUILD_TESTS)
                    ${RM_ENGINE_SOURCES} ${RM_CORE_SOURCES} ${RM_SHELL_SOURCES} ${RM_EDITOR_SOURCES})
     rm_configure(rm_wrapper_tests)
     add_test(NAME rm_wrapper_tests COMMAND rm_wrapper_tests)
+
+    # 3. CPU measurement of the engine alone (information only; the workflow runs it on the Intel runner).
+    add_executable(rm_cpu_bench tests/cpu_bench.cpp ${RM_ENGINE_SOURCES})
+    target_include_directories(rm_cpu_bench PRIVATE ${RM_ENGINE_INCLUDES})
 endif()
