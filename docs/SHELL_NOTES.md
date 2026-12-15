@@ -20,11 +20,11 @@ Contents: 1 what exists · 2 identity · 3 the engine and how to swap it · 4 bu
 | `plugin/` | the shell: `PluginProcessor` (AudioProcessor), `RmParameter` (host parameter), `ParamSpec` (shell view of the table), `Patterns` (USER bank, matrix rule, MIDI clip writer), `MidiMap`, `StateCodec`, `PresetModel`, `PresetStore`, `SpscQueue`, `Identity.h` |
 | `editor/` | `PluginEditor` (window, scale, views, timer), `Faceplate` (PANEL), `InsideView`, `Notation` (stave renderer), `Controls` (knobs, switches, text buttons), `Menus` (preset bar, OS, bypass, overlay menus, typed entry), `Fonts`, `Theme.h`, `Model.h`, `editor.cmake` |
 | `resources/fonts/` | eleven static Archivo instances (`tools/make_font_instances.py`), IBM Plex Mono Regular (unmodified); `licences/OFL-archivo.txt`, `OFL-ibmplexmono.txt` (shipped in `Contents/Resources`) |
-| `tests/` | `shell_tests.cpp` (no JUCE), `wrapper_tests.cpp` (the real processor and editor; `--snapshots`; `--stress N`) |
+| `tests/` | `shell_tests.cpp` (no JUCE), `wrapper_tests.cpp` (the real processor and editor; `--snapshots`; `--stress N`; `--editor-cost`) |
 | `tools/` | `make_font_instances.py`, `render_mockup.py` + `mockup_shim.js` (renders the approved mockups in headless Chrome with the plugin's fonts, writes element boxes as JSON), `compare_snapshots.py`, `check_route.sh`, `measure_presets.cpp` (measures the STOCK presets through the engine API), `pluginval_loop.sh` (N pluginval runs under gdb, keeps crash evidence) |
 | `scripts/` | `assemble_from_workspace.sh`, `make_installer_macos.sh`, `verify_install_macos.sh`, `pkg/preinstall`, `pkg/postinstall` |
 | `.github/workflows/macos-installer.yml` | the release route on `macos-15-intel` (`RELEASE.md`); the runner probe is deleted |
-| `docs/` | this file, `RELEASE.md`, `MIDI.md`, `UX_CONTROLS.md`, `snapshots/` (+ `mockup_reference/`) |
+| `docs/` | this file, `RELEASE.md`, `MIDI.md`, `UX_CONTROLS.md`, `USER_NOTES.md` (for the delivery), `snapshots/` (+ `mockup_reference/`) |
 
 ## 2. Identity
 
@@ -90,7 +90,11 @@ buses on routing). **Not verified in Live by anyone on the team** (no DAW here);
 - `getTailLengthSeconds()` = +infinity (FREE mode sounds with no input); latency = `engine.latencySamples()`, re-reported
   by the message-thread timer when it changes (an OS change).
 - `releaseResources()` and `reset()` do nothing to the engine (a transport stop must not restart the counter; HOST
-  SYNC follows ppq anyway); `prepareToPlay` prepares the engine only on the first call, a new rate or a larger block.
+  SYNC follows ppq anyway). `prepareToPlay` prepares the engine only on the first call and on a new sample rate, for
+  blocks of up to max(host block, 4096): a host changing its buffer size (Live's preferences, an offline render) never
+  restarts the sound or re-settles the circuits (review pass 2; tested: 512 -> 2048 -> 8192 -> 256 is bit-identical to
+  512 throughout on all 10 channels, the counter's clock runs on, no allocation; a new rate does re-prepare; the test
+  fails on the old rule).
 - Host info per block: playing, bpm, ppq, bar start, time signature, `isNonRealtime()`. A block longer than the prepared
   size is processed in prepared-size pieces with the events split and ppq advanced.
 
@@ -185,6 +189,26 @@ processor keeps the undo until a newer edit of that letter, a preset or a sessio
   (parameters, display snapshot, patterns, preset name, MIDI map, seed) and each control repaints only when what it shows
   changed (the matrix repaints just the old and new step columns; pads repaint when their quantised glow changes; the
   RHYTHM pointer animates with its own short timer). Closed editor = no display work.
+- **Cost (review pass 2, PF03)**: `rm_wrapper_tests --editor-cost [file]` measures the 60 Hz tick and the repaints it
+  causes (a parent's `CachedComponentImage` collects the invalidated areas as a peer would; each frame is painted clipped
+  to them, in device pixels, at 1x or 2x: JUCE's software renderer on Linux, CoreGraphics on the Mac via
+  `NativeImageType`; the workflow writes `logs/editor-cost.txt` on the Intel runner). Linux, playing D at 120 BPM, editor
+  open (paint + tick, share of one core), before -> after this pass:
+
+  | Window x display scale | Before | After | Full repaint before -> after |
+  |---|---|---|---|
+  | 760 pt x1 | 1.70 % | 0.62 % | 4.0 -> 2.4 ms |
+  | 760 pt x2 (Retina, the user's 13" MacBook Pro) | 3.01 % | 1.52 % | 12.0 -> 5.1 ms |
+  | 1140 pt x2 (largest) | 4.22 % | 2.32 % | 24.3 -> 11.0 ms |
+  | idle (stopped), any size | 0.16-0.19 % (tick only, 11 allocations a tick) | 0.08 % (no allocation) | no paint |
+
+  Changes: the matrix draws only the pads / cells / texts its clip touches (a pad's glow repaints one pad at up to 60 Hz;
+  before, every repaint drew all 64 cells); both static layers paint the tin under themselves and are opaque, so their
+  cached image is copied rather than blended and the tin and window beneath them are not painted at all; the text cache
+  is keyed by the text as asked (no key string, case conversion or copy per draw; tracking applied once); every
+  formatted text (knob readouts, TEMPO footer, the inside's values, step counter, matrix strip, preset name) is rebuilt
+  only when its inputs change, keyed on the figure as shown. The snapshots are unchanged within 1/255 on a few dozen
+  anti-aliased glyph pixels. What remains per painted frame are JUCE's own allocations (saved states, glyph runs).
 - **Fonts**: Archivo static instances at the mockups' (width, weight) pairs, placed as CSS places a line (line box
   ascent+descent, letter-spacing after every glyph); IBM Plex Mono unmodified (its OHM SIGN is drawn for the table's
   Greek omega). Measured against Chrome's render of the mockups (`tools/render_mockup.py`).
@@ -209,13 +233,13 @@ processor keeps the undo until a newer edit of that letter, a preset or a sessio
 | TEMPO value while hovered | — | "HOST 120.0" in HOST SYNC, the modelled BPM in FREE | as the brief asks for the TEMPO readout |
 | No PROVISIONAL tag | (brief draft) | none | rev. 2: ROM patterns are PANEL-READ (`romPatternsAreProvisional()` false) |
 
-## 11. Tests and evidence (Linux, measured 15 Dec 2026, OPTIMISED engine, review pass 1)
+## 11. Tests and evidence (Linux, measured 15 Dec 2026, OPTIMISED engine, review pass 2)
 
 | Run | Result |
 |---|---|
 | Silence and onsets in the tests | thresholds, so an engine with a physical idle floor passes: silent = peak at or below -90 dBFS, onset = first sample above -60 dBFS (within 1 ms of the note); bypass after its fade stays EXACT zero; the bit-identity checks (block size, L = R, shell = direct engine) stay exact and assume a deterministic engine |
 | `rm_shell_tests` (no JUCE): table round trips and texts, defaults (OS 1x/1x), session/preset subsets, ROM = the lead's table, matrix rule, MIDI map, note names, session and preset text (round trip, damaged / foreign), menu order and navigation, STOCK distinctness, the DRAG MIDI file parsed back | **895 checks, 0 failed** |
-| `rm_wrapper_tests` (real processor and editor, xvfb): identity, buses and layouts; 22 parameters; SYNC steps on the 16th grid to the sample at block sizes 512, 509, 64, 2048 (BD of step 7 at sample 36000, step 9 at 48000); bit-identical output for 512- vs 509-sample blocks on all 10 channels; the shell's output = a directly driven engine's; zero allocations in `processBlock`; MIDI offsets (C1 at sample 100: the BD direct out is silent before it, onset above -60 dBFS within 1 ms), rhythm select, SOLO, START/STOP as `kEvStart`/`kEvStop` at the note's sample (a STOP after a hit in the same block keeps the hit; a STOP 5 samples before it silences it; a START at an odd offset fires on that sample; blocks of 77, 509, 512, 1031; the panel's START/STOP at the block start), learn, velocity; SYNC at 44.1, 88.2, 96, 176.4 and 192 kHz (BD of step 7 at 0.75 s, no allocations); matrix edit reaches the engine (BD at step 2 = sample 6000); bypass to exact silence, no click, counter running; the matrix rule (ROM click copies an unedited letter, shows USER when it holds edits) and RESET TO ROM with confirmation and UNDO, through the processor and through the panel; `processBlockBypassed`; state round trip and repeated recall; presets on disk; DRAG MIDI file; the editor's size, aspect, every control kind with its gestures, menus (open, extend the box, Escape, outside click, keyboard), typed entry, save from the floppy | **310 checks, 0 failed** with `--snapshots` (292 without) |
+| `rm_wrapper_tests` (real processor and editor, xvfb): identity, buses and layouts; 22 parameters; SYNC steps on the 16th grid to the sample at block sizes 512, 509, 64, 2048 (BD of step 7 at sample 36000, step 9 at 48000); bit-identical output for 512- vs 509-sample blocks on all 10 channels; the shell's output = a directly driven engine's; zero allocations in `processBlock`; MIDI offsets (C1 at sample 100: the BD direct out is silent before it, onset above -60 dBFS within 1 ms), rhythm select, SOLO, START/STOP as `kEvStart`/`kEvStop` at the note's sample (a STOP after a hit in the same block keeps the hit; a STOP 5 samples before it silences it; a START at an odd offset fires on that sample; blocks of 77, 509, 512, 1031; the panel's START/STOP at the block start), learn, velocity; SYNC at 44.1, 88.2, 96, 176.4 and 192 kHz (BD of step 7 at 0.75 s, no allocations); matrix edit reaches the engine (BD at step 2 = sample 6000); bypass to exact silence, no click, counter running; the matrix rule (ROM click copies an unedited letter, shows USER when it holds edits) and RESET TO ROM with confirmation and UNDO, through the processor and through the panel; `processBlockBypassed`; state round trip and repeated recall; presets on disk; DRAG MIDI file; the editor's size, aspect, every control kind with its gestures, menus (open, extend the box, Escape, outside click, keyboard), typed entry, save from the floppy | **317 checks, 0 failed** with `--snapshots` (299 without); the buffer-growth checks are in `testBufferGrowth` |
 | pluginval 1.0.4 (Tracktion's Linux release binary), `--validate-in-process`, strictness 10, xvfb, on the Release `ROCK-MATE.vst3` | **SUCCESS** (25 test groups, exit 0); `tools/pluginval_loop.sh` (under gdb): **50 / 50 passed** with the GUI tests |
 | ASan + UBSan build (GCC 13, `-fsanitize=address,undefined -fno-sanitize-recover=undefined`, `../build-asan`) | `rm_wrapper_tests` 292 checks, 0 failed, no ASan / UBSan / LeakSanitizer report; `--stress 40` (80 editors) clean; Release `--stress 150` clean. pluginval strictness 10 on the ASan bundle (libasan preloaded, under gdb): GUI tests on **48 / 50 passed, 2 crashed**; `--skip-gui-tests` **50 / 50 passed**, no ASan / UBSan report in any of the 100 runs |
 | The exit crash (2 of 50 above; 1 of 24 in the lead's runs) | **pluginval's own (its JUCE 8.0.8 VST3 host), Linux only.** gdb, both crashes: SIGSEGV on pluginval's message thread in `juce::RunLoop::Impl::registerEventHandler`'s fd lambda (`unordered_map::operator[]`), called from `InternalRunLoop::dispatchPendingEvents`, while the test thread is in or just past `deletePluginAsync` after the last test. pluginval rebuilt from its source with ASan (`../build-pluginval-asan`), 85 short runs: **3 x heap-use-after-free**, all identical: READ in that lambda of a `RunLoop::Impl` that was *freed in the same dispatch round* by pluginval's `AsyncDeleter` (`PluginTests.cpp:34`) -> `~VST3PluginInstance` -> `~DLLHandle` (the module's factory released, `ExitModule`, `dlclose`) -> the last `VST3HostContext::release()`. `dispatchPendingEvents` copies the due fd callbacks before calling them; the host's lambda captures a raw `this`, so when the module unloads in one callback, the next copied callback (one of the plug-in's fds that was readable) reads the dead host object. No plug-in code is on the faulting stack, and no plug-in-side ASan / UBSan report in any run. macOS hosts (Live) never use the Linux `IRunLoop`. Logs: `/home/claude/pvloop-B-asan-gui/run_15.txt`, `run_26.txt`, `/home/claude/pvloop-E-asanhost-s1/hit_*.txt` |
@@ -264,14 +288,18 @@ frozen) and 5 (`stepPhase`, not yet used by the panel: the CLOCK lamp still show
 
 - **Buses in Live**: default-off direct outs are expected to be enabled by Live when routed; unverified (no DAW here).
 - **DRAG MIDI into Live**: `performExternalDragDropOfFiles` from a plug-in window; unverified.
-- **Engine re-prepare on a larger block**: `prepareToPlay` re-prepares the engine (counter and voices reset) when the
-  host's block grows beyond the prepared size (Live changing its buffer size mid-session); the sound restarts once.
+- ~~Engine re-prepare on a larger block~~: fixed in review pass 2 (only a new sample rate re-prepares; section 5).
 - **MIDI-driven RHYTHM / RUN changes** are reported to the host without a gesture; whether Live records them as
   automation while arming is unverified.
 - **Keyboard in Live**: Live may take keystrokes (computer MIDI keyboard, Space = transport) unless the plug-in window has
   focus; typed entry and preset naming depend on that.
-- **Editor cost on the user's Intel MacBook Pro (Iris Plus)**: the 60 Hz poll repaints only what changed, but nobody has
-  measured CoreGraphics time at 1140 px on Retina; check Live's CPU meter with the editor open.
+- **Editor cost on the user's Intel MacBook Pro (13", 2020, Iris Plus, Retina)**: reduced and measured on Linux at 2x
+  (section 9: 1.5 % of one core at 760 pt playing, 2.3 % at 1140 pt); the workflow measures CoreGraphics on the Intel
+  runner (`logs/editor-cost.txt`, information only). The window server's compositing on Iris is not measured.
+- **A window larger than the screen**: the default is 760 pt (fits the 13" MacBook Pro's 1440 x 900 pt default with Live's
+  title bar); a session saved at a larger size on a larger display would open taller than the laptop's screen, with the
+  resize corner out of reach. A cheap fix (shrink to the display once the window is shown) touches host window
+  negotiation, so it is listed, not made.
 - **Infinite tail**: hosts keep processing ROCK-MATE while it is silent (needed for FREE); CPU is spent even when idle.
 - **Gatekeeper**: the package is unsigned (right-click > Open on macOS 12); the bundle is ad hoc signed (loads on Intel
   without a Developer ID).

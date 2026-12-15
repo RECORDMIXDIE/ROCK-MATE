@@ -7,13 +7,8 @@ juce::AudioProcessorEditor* createEditor(RockMateProcessor& p) { return new Rock
 
 void RockMateEditor::Tin::paint(juce::Graphics& g)
 {
-    // the red tin: 6 pt border, 30 pt corner radius, #0A0A0A inside; black beyond the rounded corners
-    g.fillAll(juce::Colours::black);
-    const auto b = getLocalBounds().toFloat();
-    g.setColour(ui::colour::tin);
-    g.fillRoundedRectangle(b, 30.f);
-    g.setColour(ui::colour::ground);
-    g.fillRoundedRectangle(b.reduced(6.f), 24.f);
+    // the red tin; inside the border only where no opaque static layer covers it (JUCE clips those regions away)
+    ui::paintTin(g, { 0.f, 0.f });
 }
 
 void RockMateEditor::Look::drawCornerResizer(juce::Graphics& g, int w, int h, bool isMouseOver, bool isMouseDragging)
@@ -54,7 +49,12 @@ RockMateEditor::RockMateEditor(RockMateProcessor& p)
     setResizable(true, true);
     setResizeLimits(600, 600, 1140, 1140);
     if (auto* c = getConstrainer()) c->setFixedAspectRatio(1.0);
-    const int px = juce::jlimit(600, 1140, int(std::lround(double(proc.getUiScalePercent()) * kBase / 100.0)));
+    // A size saved on a larger screen must not open taller than this screen (the resize corner would be out of reach):
+    // the opening size is limited to 90 % of the main display's usable height (never below the 600 px minimum).
+    int maxPx = 1140;
+    if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+        maxPx = juce::jlimit(600, 1140, int(d->userArea.getHeight() * 0.9));
+    const int px = juce::jlimit(600, maxPx, int(std::lround(double(proc.getUiScalePercent()) * kBase / 100.0)));
     setSize(px, px);
     setWantsKeyboardFocus(true);
     setTitle("ROCK-MATE");

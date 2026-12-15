@@ -178,6 +178,7 @@ private:
     std::array<float, kNumParams> lastPushed {};
     bool forcePushAll = true;
     std::vector<float> scratch;                              // 2 + 2 * kMaxVoices channels x maxBlock (prepareToPlay)
+    static constexpr int kMinPreparedBlock = 4096;      // the engine's prepared block: max(host block, this)
     int scratchBlock = 0;
     static constexpr int kMaxEvents = 512;
     Event events[kMaxEvents] {};
@@ -206,6 +207,8 @@ private:
     shell::UserBank user;
     PresetStore store;
     shell::PresetRef presetRef;
+    mutable std::string presetNameKey;                  // currentPresetName()'s cache (the editor asks 60 times a second)
+    mutable juce::String presetNameText;
     shell::PresetValues presetValues;
     SaveResult lastSave;
     int undoRhythm = -1;                                     // RESET TO ROM undo: the letter and its previous USER pattern

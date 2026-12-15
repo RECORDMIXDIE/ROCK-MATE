@@ -55,10 +55,12 @@ InsideStatic::InsideStatic()
 {
     setInterceptsMouseClicks(false, false);
     setBufferedToImage(true);
+    setOpaque(true);                   // with the tin under it (see FaceStatic)
 }
 
 void InsideStatic::paint(juce::Graphics& g)
 {
+    paintTin(g, { -6.f, -6.f });
     const auto& f = Fonts::get();
     const juce::Colour W = colour::white;
     g.setColour(W);
@@ -183,6 +185,15 @@ ValueText::ValueText(Ctx& c, std::function<juce::String(const UiModel&)> t, Text
 
 void ValueText::update(const UiModel& m)
 {
+    const float volts = std::round(m.d.supplyVolts * 100.f);           // the rail as shown (0.01 V)
+    const bool same = keyValid && keySeed == m.seed && keyRan == m.engineRan && keyVolts == volts
+                      && std::equal(keyNorm.begin(), keyNorm.end(), m.norm);
+    if (same) return;
+    std::copy(m.norm, m.norm + kNumParams, keyNorm.begin());
+    keySeed = m.seed;
+    keyRan = m.engineRan;
+    keyVolts = volts;
+    keyValid = true;
     const auto t = fn(m);
     if (t != text) { text = t; repaint(); }
 }
@@ -221,8 +232,13 @@ void SignalPath::update(const UiModel& m)
         l[3] = env > 0.05f;
         l[4] = m.d.outPeakDb > -36.f;
     }
-    const juce::String ct = "step " + juce::String(m.d.step + 1) + " / " + juce::String(m.d.length);
-    if (l != lamp || ct != counter) { lamp = l; counter = ct; repaint(); }
+    if (m.d.step != shownStep || int(m.d.length) != shownLength) {
+        shownStep = m.d.step;
+        shownLength = int(m.d.length);
+        counter = "step " + juce::String(m.d.step + 1) + " / " + juce::String(m.d.length);
+        lamp = l;
+        repaint();
+    } else if (l != lamp) { lamp = l; repaint(); }
 }
 
 void SignalPath::paint(juce::Graphics& g)

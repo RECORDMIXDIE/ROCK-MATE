@@ -52,7 +52,22 @@ public:
 private:
     std::array<juce::Typeface::Ptr, size_t(Face::count)> faces;
     std::array<float, size_t(Face::count)> asc {}, desc {};
-    mutable std::map<std::string, juce::GlyphArrangement> cache;
+    // Shaped runs, keyed by what was asked (the raw text, before case), with the tracking already applied, so a draw
+    // is a lookup and one translated draw: no key string, no case conversion and no copy of the run per call.
+    struct Key {
+        int face; float size, tracking; bool upper; juce::String text;
+        bool operator<(const Key& o) const
+        {
+            if (face != o.face) return face < o.face;
+            if (size != o.size) return size < o.size;
+            if (tracking != o.tracking) return tracking < o.tracking;
+            if (upper != o.upper) return upper < o.upper;
+            return text.compare(o.text) < 0;
+        }
+    };
+    struct Run { juce::GlyphArrangement glyphs; float width = 0.f; };
+    const Run* run(const TextStyle& s, const juce::String& raw) const;
+    mutable std::map<Key, Run> cache;
 };
 
 juce::String applyCase(const TextStyle& s, const juce::String& text);

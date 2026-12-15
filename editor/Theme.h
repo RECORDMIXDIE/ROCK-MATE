@@ -29,5 +29,19 @@ const juce::Colour dash     { 0xff2e2e2c };
 const juce::Colour menuBg   { 0xff121211 };   // styled menus (MN01: extend their box)
 const juce::Colour hover    { 0xff1c1c1b };
 } // namespace colour
+
+// The tin: black beyond its rounded corners, the 6 pt red border (30 pt corner radius), the #0A0A0A panel inside (24 pt).
+// `tinOrigin` is the tin's top-left corner in the caller's coordinates: the window's Tin paints it at (0, 0); the opaque
+// static layers of both views paint it at (-6, -6), so that they cover the panel completely, corners included, and the
+// layers under them are not painted at all (JUCE skips what an opaque child covers).
+inline void paintTin(juce::Graphics& g, juce::Point<float> tinOrigin)
+{
+    g.fillAll(juce::Colours::black);
+    const juce::Rectangle<float> b(tinOrigin.x, tinOrigin.y, 760.f, 760.f);
+    g.setColour(colour::tin);
+    g.fillRoundedRectangle(b, 30.f);
+    g.setColour(colour::ground);
+    g.fillRoundedRectangle(b.reduced(6.f), 24.f);
+}
 } // namespace ui
 } // namespace rm

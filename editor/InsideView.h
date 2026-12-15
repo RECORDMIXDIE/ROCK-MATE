@@ -7,6 +7,7 @@
 //   LearnButton x 4       the voices' MIDI notes: click, then play a key
 //   BATTERY CHARGE knob + volts, UNIT No. + NEW UNIT, ‹ CLOSE THE LID
 #pragma once
+#include <array>
 #include "Controls.h"
 #include <memory>
 #include <vector>
@@ -33,6 +34,11 @@ private:
     juce::Colour col;
     int align;
     juce::String text;
+    // what the texts read (parameters, the unit, the modelled rail): the text is rebuilt only when one of them changes
+    std::array<float, kNumParams> keyNorm {};
+    std::uint32_t keySeed = 0;
+    float keyVolts = -1.f;
+    bool keyRan = false, keyValid = false;
 };
 
 class SignalPath : public Live
@@ -44,6 +50,7 @@ public:
     std::array<bool, 5> lamps() const { return lamp; }   // tests
 private:
     std::array<bool, 5> lamp {};
+    int shownStep = -2, shownLength = -2;
     juce::String counter;
 };
 

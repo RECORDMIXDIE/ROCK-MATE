@@ -55,11 +55,12 @@ FaceStatic::FaceStatic()
 {
     setInterceptsMouseClicks(false, false);
     setBufferedToImage(true);          // painted once per scale (master PF03)
-    setOpaque(false);
+    setOpaque(true);                   // with the tin under it: an opaque cached copy, and nothing painted beneath it
 }
 
 void FaceStatic::paint(juce::Graphics& g)
 {
+    paintTin(g, { -6.f, -6.f });
     const juce::Colour W = colour::white;
     // rules (the faceplate's two black bars, here white)
     g.setColour(W);
@@ -382,6 +383,7 @@ MatrixBand::MatrixBand(Ctx& c) : Live(c)
     setBounds(30, 530, 688, 120);           // the four rows (530..630) and the strip under them (636..648)
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
     setTitle("DIODE MATRIX");
+    for (int v = 0; v < numVoices(); ++v) padNames[size_t(v)] = juce::String::fromUTF8(voiceInfo(v).panelName);
 }
 
 juce::Rectangle<float> MatrixBand::padRect(int v) const { return { 30.f, rowY(v), 74.f, 22.f }; }
@@ -402,7 +404,10 @@ void MatrixBand::update(const UiModel& m)
         pattern = p;
         n = juce::jlimit(1, kMaxSteps, int(p.length));
         b = juce::jmax(1, int(p.stepsPerBeat));
-        for (int v = 0; v < numVoices(); ++v) notes[v] = m.notes[v];
+        for (int v = 0; v < numVoices(); ++v) {
+            notes[v] = m.notes[v];
+            outTexts[size_t(v)] = juce::String::fromUTF8("\xE2\x86\x92") + juce::String(v + 2) + " " + juce::String(shell::noteName(notes[v]));
+        }
         initialised = true;
         cur = c;
         repaint();
@@ -418,8 +423,8 @@ void MatrixBand::update(const UiModel& m)
     const auto now = juce::Time::getMillisecondCounter();
     undoAvailable = ur == m.rhythm && now < undoUntil;
     if (notice.isNotEmpty() && now >= noticeUntil) notice.clear();
-    const juce::String st = stripState();
-    if (st != lastStrip) { lastStrip = st; repaint(0, 104, getWidth(), 16); }
+    const auto st = stripState();
+    if (! stripValid || st != lastStrip) { lastStrip = st; stripValid = true; repaint(0, 104, getWidth(), 16); }
     for (int v = 0; v < numVoices(); ++v) {
         // the pad glows with the engine's own envelope of that voice (UI06: truthful), quantised to avoid idle repaints
         const float e = m.engineRan ? juce::jlimit(0.f, 1.f, m.d.envelope[v] * 1.6f) : 0.f;
@@ -431,34 +436,47 @@ void MatrixBand::update(const UiModel& m)
 void MatrixBand::paint(juce::Graphics& g)
 {
     absolute(g);
+    // Only what the clip touches is drawn: the pads' glow repaints one pad at up to 60 Hz and a step change two columns,
+    // and every shape costs a path and a clip even where it is clipped away (measured: this band was 57 % of the
+    // panel's paint time at 2x before).
+    auto inClip = [&g](juce::Rectangle<float> r) { return g.clipRegionIntersects(r.expanded(1.f).getSmallestIntegerContainer()); };
     const auto& f = Fonts::get();
     const TextStyle padStyle { Face::cond7, 10.f, 0.1f, true };
     for (int v = 0; v < numVoices(); ++v) {
         const auto pr = padRect(v);
-        const float gl = glow[v];
-        g.setColour(colour::ground.interpolatedWith(colour::tin, gl));
-        g.fillRoundedRectangle(pr.reduced(0.5f), 5.f);
-        g.setColour(colour::dim.interpolatedWith(colour::tin, gl));
-        g.drawRoundedRectangle(pr.reduced(0.5f), 5.f, 1.f);
-        g.setColour(gl > 0.5f ? juce::Colours::white : colour::white);
-        f.drawInBox(g, padStyle, juce::String::fromUTF8(voiceInfo(v).panelName), pr, 0);
-        for (int s = 0; s < n; ++s) {
-            const auto cr = cellRect(v, s);
-            const bool isCur = s == cur;
-            g.setColour(isCur ? colour::cellCur : ((s / b) % 2 != 0 ? colour::cellB : colour::cellA));
-            g.fillRoundedRectangle(cr, 3.f);
-            g.setColour(isCur ? colour::cellCurLine : colour::cellLine);
-            g.drawRoundedRectangle(cr.reduced(0.5f), 3.f, 1.f);
-            const bool on = shell::hasHit(pattern, v, s);
-            drawDiode(g, cr, on ? (isCur ? colour::red : colour::white) : colour::boxLine, 14.f, 8.f);
+        if (inClip(pr)) {
+            const float gl = glow[v];
+            g.setColour(colour::ground.interpolatedWith(colour::tin, gl));
+            g.fillRoundedRectangle(pr.reduced(0.5f), 5.f);
+            g.setColour(colour::dim.interpolatedWith(colour::tin, gl));
+            g.drawRoundedRectangle(pr.reduced(0.5f), 5.f, 1.f);
+            g.setColour(gl > 0.5f ? juce::Colours::white : colour::white);
+            f.drawInBox(g, padStyle, padNames[size_t(v)], pr, 0);
         }
-        g.setColour(colour::grey);
-        const juce::String out = juce::String::fromUTF8("\xE2\x86\x92") + juce::String(v + 2) + " " + juce::String(shell::noteName(notes[v]));
-        f.drawInBox(g, style::mono(9.5f), out, { 666.f, rowY(v) + 4.5f, 52.f, 13.f }, 1);
+        const juce::Rectangle<float> row(112.f, rowY(v), 546.f, 22.f);
+        if (inClip(row)) {
+            for (int s = 0; s < n; ++s) {
+                const auto cr = cellRect(v, s);
+                if (! inClip(cr)) continue;
+                const bool isCur = s == cur;
+                g.setColour(isCur ? colour::cellCur : ((s / b) % 2 != 0 ? colour::cellB : colour::cellA));
+                g.fillRoundedRectangle(cr, 3.f);
+                g.setColour(isCur ? colour::cellCurLine : colour::cellLine);
+                g.drawRoundedRectangle(cr.reduced(0.5f), 3.f, 1.f);
+                const bool on = shell::hasHit(pattern, v, s);
+                drawDiode(g, cr, on ? (isCur ? colour::red : colour::white) : colour::boxLine, 14.f, 8.f);
+            }
+        }
+        const juce::Rectangle<float> outBox(666.f, rowY(v) + 4.5f, 52.f, 13.f);
+        if (inClip(outBox)) {
+            g.setColour(colour::grey);
+            f.drawInBox(g, style::mono(9.5f), outTexts[size_t(v)], outBox, 1);
+        }
     }
-    // the strip: notice (left, red) and the reset / undo control (right)
+    // the strip: notice (left, red) and the reset / undo control (right); its hit area is kept whatever the clip
     const TextStyle strip = style::lbl(9.f);
-    if (notice.isNotEmpty()) {
+    const bool stripVisible = inClip({ 112.f, 634.f, 606.f, 16.f });
+    if (notice.isNotEmpty() && stripVisible) {
         g.setColour(colour::red);
         f.drawInBox(g, strip, notice, { 112.f, 636.f, 400.f, 11.f }, -1);
     }
@@ -467,12 +485,14 @@ void MatrixBand::paint(juce::Graphics& g)
     if (rt.isNotEmpty()) {
         const float w = f.width(strip, rt);
         const juce::Rectangle<float> r(718.f - w, 636.f, w, 11.f);
-        const bool armed = juce::Time::getMillisecondCounter() < armedUntil;
-        g.setColour(armed ? colour::red : (undoAvailable ? colour::white : colour::grey));
-        f.drawInBox(g, strip, rt, r, -1);
-        g.setColour(armed || undoAvailable ? colour::tin : colour::dim);
-        g.fillRect(r.getX(), r.getBottom() + 1.f, w - strip.tracking * strip.size, 1.f);
         resetHit = r.expanded(4.f, 4.f);
+        if (stripVisible) {
+            const bool armed = juce::Time::getMillisecondCounter() < armedUntil;
+            g.setColour(armed ? colour::red : (undoAvailable ? colour::white : colour::grey));
+            f.drawInBox(g, strip, rt, r, -1);
+            g.setColour(armed || undoAvailable ? colour::tin : colour::dim);
+            g.fillRect(r.getX(), r.getBottom() + 1.f, w - strip.tracking * strip.size, 1.f);
+        }
     }
 }
 
@@ -485,7 +505,13 @@ juce::String MatrixBand::resetText() const
     return "RESET " + l + " TO ROM";
 }
 
-juce::String MatrixBand::stripState() const { return notice + "|" + resetText(); }
+std::array<juce::uint32, 7> MatrixBand::stripState() const
+{
+    // everything resetText() and the notice depend on
+    const bool armed = juce::Time::getMillisecondCounter() < armedUntil;
+    return { notice.isNotEmpty() ? noticeUntil : 0u, juce::uint32(undoAvailable), juce::uint32(letter), juce::uint32(bank),
+             juce::uint32(userEdited), juce::uint32(armed), juce::uint32(notice.hashCode()) };
+}
 
 void MatrixBand::clickReset()
 {
@@ -548,6 +574,15 @@ juce::String TempoReadout::textFor(const UiModel& m)
 
 void TempoReadout::update(const UiModel& m)
 {
+    // keyed on the figure as shown (0.1 BPM), not on the modelled tempo's tiny movements
+    const bool host = m.idx(kClock) == 0;
+    const double spb = double(juce::jmax(1, int(m.patternFor(m.rhythm).stepsPerBeat)));
+    const std::array<double, 6> k { host ? 0.0 : 1.0, host ? std::round(m.hostBpm * 10.0) : 0.0,
+                                    ! host && m.engineRan && m.d.freeBpm > 1.f ? std::round(double(m.d.freeBpm) * 40.0 / spb) : -1.0,
+                                    host ? 0.0 : double(m.norm[kTempo]), spb, 0.0 };
+    if (valid && k == key) return;
+    key = k;
+    valid = true;
     const auto t = textFor(m);
     if (t != text) { text = t; repaint(); }
 }

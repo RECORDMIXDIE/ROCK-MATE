@@ -15,6 +15,7 @@
 #include "Controls.h"
 #include "Menus.h"
 #include "Notation.h"
+#include <array>
 #include <memory>
 #include <vector>
 
@@ -131,17 +132,19 @@ public:
     void clickReset();
 private:
     float rowY(int v) const { return 530.f + 26.f * float(v); }
-    juce::String stripState() const;
+    std::array<juce::uint32, 7> stripState() const;
     Pattern pattern;
     int n = 16, b = 4, cur = -1;
     float glow[kMaxVoices] {};
     int notes[kMaxVoices] {};
+    std::array<juce::String, kMaxVoices> padNames, outTexts;      // built when they change, not per paint
     bool initialised = false;
     int letter = 3, bank = 0;
     bool userEdited = false, undoAvailable = false;
     juce::String notice;
     juce::uint32 noticeUntil = 0, armedUntil = 0, undoUntil = 0;
-    juce::String lastStrip;
+    std::array<juce::uint32, 7> lastStrip {};          // what the strip shows depends on (no strings built per tick)
+    bool stripValid = false;
     mutable juce::Rectangle<float> resetHit;
 };
 
@@ -154,6 +157,8 @@ public:
     static juce::String textFor(const UiModel& m);
 private:
     juce::String text;
+    std::array<double, 6> key {};          // the text's inputs: rebuilt only when they change
+    bool valid = false;
 };
 
 class PanelView : public juce::Component

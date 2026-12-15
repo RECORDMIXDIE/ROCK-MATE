@@ -5,6 +5,7 @@
 // is a juce::Component whose bounds are in that space and which paints in it (Live::absolute), so the mockups' numbers
 // are used as they stand. The editor scales the whole tree with one transform.
 #pragma once
+#include <array>
 #include "Model.h"
 #include "Fonts.h"
 #include "Theme.h"
@@ -68,6 +69,8 @@ private:
     const float r;
     float norm = 0.f;
     juce::String text;
+    std::array<double, 5> textKey {};      // what the readout depends on; the text is rebuilt only when it changes
+    bool textValid = false;
     bool dragging = false, hovered = false, dim = false, fineMode = false;
     float dragY = 0.f, dragStartNorm = 0.f;
     juce::Point<float> readoutAt;

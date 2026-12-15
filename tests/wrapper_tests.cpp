@@ -13,6 +13,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include <atomic>
+#include <algorithm>
 #include <thread>
 #include <cstdio>
 #include <cstdlib>
@@ -401,6 +402,50 @@ static void testStartStop()
 }
 
 // ---- patterns, bypass ------------------------------------------------------------------------------------------------------------
+// ---- buffer growth: a host changing its buffer size never restarts the sound; a new sample rate re-prepares ----------
+static void testBufferGrowth()
+{
+    FakePlayHead a, b;
+    auto pa = makePrepared(a, true, 512), pb = makePrepared(b, true, 512);
+    const int n1 = 512 * 40;
+    render(*pa, a, n1, 512);
+    render(*pb, b, n1, 512);
+    // A: the host grows its buffer to 2048, then to 8192 (past the prepared 4096: run in two pieces), then shrinks to 256;
+    // B keeps 512 throughout. Same sound to the bit on all 10 channels means nothing restarted or re-settled.
+    const int n2 = 2048 * 12, n3 = 8192 * 3, n4 = 256 * 40, total = n2 + n3 + n4;
+    juce::AudioBuffer<float> ra(pa->getTotalNumOutputChannels(), total);
+    int allocs = 0;
+    pa->setRateAndBufferSizeDetails(kSr, 2048);
+    pa->prepareToPlay(kSr, 2048);
+    auto r2 = render(*pa, a, n2, 2048, {}, false, &allocs);
+    pa->setRateAndBufferSizeDetails(kSr, 8192);
+    pa->prepareToPlay(kSr, 8192);
+    auto r3 = render(*pa, a, n3, 8192, {}, false, &allocs);
+    pa->setRateAndBufferSizeDetails(kSr, 256);
+    pa->prepareToPlay(kSr, 256);
+    auto r4 = render(*pa, a, n4, 256, {}, false, &allocs);
+    for (int c = 0; c < ra.getNumChannels(); ++c) {
+        ra.copyFrom(c, 0, r2, c, 0, n2);
+        ra.copyFrom(c, n2, r3, c, 0, n3);
+        ra.copyFrom(c, n2 + n3, r4, c, 0, n4);
+    }
+    const auto rb = render(*pb, b, total, 512);
+    float diff = 0.f;
+    for (int c = 0; c < ra.getNumChannels(); ++c)
+        for (int i = 0; i < total; ++i) diff = juce::jmax(diff, std::fabs(ra.getSample(c, i) - rb.getSample(c, i)));
+    CHECK(diff == 0.f, "buffer 512 -> 2048 -> 8192 -> 256: bit-identical to 512 throughout on all 10 channels (max diff %g)", double(diff));
+    CHECK(rb.getMagnitude(0, 0, total) > kOnset, "the comparison is of a playing pattern");
+    CHECK(clockNow(*pa) == std::uint64_t(n1 + total), "the counter's clock ran on through the buffer changes (%llu)", (unsigned long long) clockNow(*pa));
+    CHECK(allocs == 0, "no allocation in processBlock after the buffer grew (%d)", allocs);
+    // a new sample rate does re-prepare (the circuits are re-solved for it): the engine's clock starts again
+    pa->setRateAndBufferSizeDetails(96000.0, 512);
+    pa->prepareToPlay(96000.0, 512);
+    g_sr = 96000.0;
+    render(*pa, a, 9600, 512);
+    g_sr = kSr;
+    CHECK(clockNow(*pa) == 9600u, "a sample-rate change re-prepares the engine (clock %llu)", (unsigned long long) clockNow(*pa));
+}
+
 static void testEditAndBypass()
 {
     FakePlayHead ph;
@@ -846,6 +891,163 @@ static void snapshots(const juce::File& out, const juce::File& dir)
     PresetStore::setDefaultDirectoryForTests({});
 }
 
+// ---- editor cost: what the editor's 60 Hz tick and its repaints cost, playing and idle, at 1x and 2x ---------------------
+// The editor sits in a parent whose CachedComponentImage collects every area the editor invalidates (as a window's peer
+// would). Each frame of 1/60 s: the audio for that time is rendered, the editor's tick (poll + update) runs, and the
+// collected dirty region is painted into an image at the display scale (1x; 2x = a Retina backing store), clipped to that
+// region as a peer paints it. Linux: JUCE's software renderer (what the Linux peer uses). macOS: a NativeImageType image,
+// i.e. CoreGraphics (what the Mac's window uses; this measures the drawing, not the window server's compositing).
+struct DirtyCatcher final : juce::CachedComponentImage {
+    juce::RectangleList<int> dirty;
+    juce::Rectangle<int> all;
+    void paint(juce::Graphics&) override {}
+    bool invalidateAll() override { dirty.add(all); return true; }
+    bool invalidate(const juce::Rectangle<int>& r) override { dirty.add(r.getIntersection(all)); return true; }
+    void releaseResources() override {}
+};
+
+struct CostRow {
+    juce::String name;
+    int frames = 0, painted = 0;
+    double tickMsSum = 0, paintMsSum = 0, paintMax = 0, dirtyPx = 0, p95 = 0;
+    long tickAllocs = 0, paintAllocs = 0;
+};
+
+static juce::String costLine(const CostRow& r, double seconds)
+{
+    char buf[400];
+    const double meanPaint = r.painted > 0 ? r.paintMsSum / r.painted : 0.0;
+    std::snprintf(buf, sizeof(buf), "%-34s %5d/%-4d %8.0f  %7.3f %7.3f %7.3f   %7.2f  %6.2f   %6.2f %%   %5.1f %5.1f",
+                  r.name.toRawUTF8(), r.painted, r.frames, r.painted > 0 ? r.dirtyPx / r.painted : 0.0, meanPaint, r.p95, r.paintMax,
+                  r.paintMsSum / seconds, r.tickMsSum / seconds, (r.paintMsSum + r.tickMsSum) / seconds / 10.0,
+                  r.frames > 0 ? double(r.tickAllocs) / r.frames : 0.0, r.painted > 0 ? double(r.paintAllocs) / r.painted : 0.0);
+    return buf;
+}
+
+static double msSince(juce::int64 t0)
+{
+    return juce::Time::highResolutionTicksToSeconds(juce::Time::getHighResolutionTicks() - t0) * 1000.0;
+}
+
+static void editorCost(const juce::File& outFile, const juce::File& dir, const juce::String& only = {})
+{
+    PresetStore::setDefaultDirectoryForTests(dir);
+    constexpr int kFrames = 600;                       // 10 s at 60 Hz
+    constexpr int kWarm = 60;
+    const double seconds = double(kFrames) / 60.0;
+    juce::StringArray lines;
+   #if JUCE_MAC
+    lines.add("renderer: CoreGraphics (NativeImageType bitmap context)");
+   #else
+    lines.add("renderer: JUCE software renderer (what the Linux peer uses)");
+   #endif
+    lines.add("each scenario: 600 frames of 1/60 s (10 s) after 60 warm-up frames; D ROCK BEAT, HOST SYNC 120 BPM; 48 kHz, 400-sample blocks");
+    lines.add("window pt x display scale | frames painted/total | dirty px per painted frame (pt^2) | paint ms per painted frame: mean p95 max | paint ms/s | tick ms/s | one core % | allocations per tick, per painted frame");
+    auto run = [&](const juce::String& name, int pt, float scale, bool playing, bool inside, bool solo) {
+        if (only.isNotEmpty() && ! name.contains(only)) return;
+        FakePlayHead ph;
+        ph.playing = playing;
+        auto p = makePrepared(ph, false, 400);
+        p->presetStore().setDirectory(dir);
+        p->setUiScalePercent(100);
+        juce::Component host;
+        std::unique_ptr<juce::AudioProcessorEditor> base(p->createEditor());
+        auto& ed = *dynamic_cast<RockMateEditor*>(base.get());
+        // the harness drives the ticks: no message loop runs here, so the editor's own timer never fires
+        ed.setSize(pt, pt);
+        host.setSize(pt, pt);
+        host.addAndMakeVisible(ed);
+        host.setVisible(true);
+        auto* catcher = new DirtyCatcher();
+        catcher->all = host.getLocalBounds();
+        host.setCachedComponentImage(catcher);
+        if (inside) ed.showView(shell::View::inside);
+        if (solo) p->setSoloHeld(true);
+        const int W = int(std::lround(pt * scale));
+        juce::Image img(juce::Image::ARGB, W, W, true, juce::NativeImageType());
+        CostRow r;
+        r.name = name;
+        std::vector<double> paints;
+        for (int f = 0; f < kFrames + kWarm; ++f) {
+            render(*p, ph, 800, 400);
+            g_allocs.store(0);
+            g_countAllocs = true;
+            const auto t0 = juce::Time::getHighResolutionTicks();
+            ed.tick();
+            const double tickMs = msSince(t0);
+            g_countAllocs = false;
+            const int tickAllocs = g_allocs.load();
+            juce::RectangleList<int> dirty;
+            dirty.swapWith(catcher->dirty);
+            dirty.consolidate();
+            double paintMs = 0.0;
+            int paintAllocs = 0;
+            if (! dirty.isEmpty()) {
+                g_allocs.store(0);
+                g_countAllocs = true;
+                const auto t1 = juce::Time::getHighResolutionTicks();
+                {
+                    // as a peer does: the dirty rectangles clip the context in device pixels, then the display scale
+                    juce::RectangleList<int> device;
+                    for (const auto& rc : dirty) device.add((rc.toFloat() * scale).getSmallestIntegerContainer());
+                    juce::Graphics g(img);
+                    g.reduceClipRegion(device);
+                    g.addTransform(juce::AffineTransform::scale(scale));
+                    ed.paintEntireComponent(g, true);
+                }
+                paintMs = msSince(t1);
+                g_countAllocs = false;
+                paintAllocs = g_allocs.load();
+            }
+            if (f < kWarm) continue;
+            ++r.frames;
+            r.tickMsSum += tickMs;
+            r.tickAllocs += tickAllocs;
+            if (! dirty.isEmpty()) {
+                ++r.painted;
+                r.paintMsSum += paintMs;
+                r.paintMax = juce::jmax(r.paintMax, paintMs);
+                r.paintAllocs += paintAllocs;
+                double a = 0;
+                for (const auto& rc : dirty) a += double(rc.getWidth()) * rc.getHeight();
+                r.dirtyPx += a;
+                paints.push_back(paintMs);
+            }
+        }
+        if (! paints.empty()) {
+            std::sort(paints.begin(), paints.end());
+            r.p95 = paints[size_t(std::min(paints.size() - 1, size_t(0.95 * double(paints.size()))))];
+        }
+        lines.add(costLine(r, seconds));
+        // a full repaint (opening the window, a resize, a view switch): the mean of 20
+        if (name.startsWith("PANEL") && playing && ! solo) {
+            double sum = 0;
+            for (int k = 0; k < 20; ++k) {
+                const auto t1 = juce::Time::getHighResolutionTicks();
+                { juce::Graphics g(img); g.addTransform(juce::AffineTransform::scale(scale)); ed.paintEntireComponent(g, true); }
+                sum += msSince(t1);
+            }
+            char buf[200];
+            std::snprintf(buf, sizeof(buf), "%-34s full repaint of the window: %.2f ms (mean of 20)", (name + " (full)").toRawUTF8(), sum / 20.0);
+            lines.add(buf);
+        }
+        host.removeChildComponent(&ed);
+        base.reset();
+        p.reset();
+    };
+    for (const auto& sz : { std::pair<int, float>(760, 1.f), { 760, 2.f }, { 1140, 2.f } }) {
+        const juce::String tag = juce::String(sz.first) + " pt x" + juce::String(int(sz.second));
+        run("PANEL idle (stopped) " + tag, sz.first, sz.second, false, false, false);
+        run("PANEL playing " + tag, sz.first, sz.second, true, false, false);
+        run("PANEL playing, SOLO held " + tag, sz.first, sz.second, true, false, true);
+        run("INSIDE playing " + tag, sz.first, sz.second, true, true, false);
+    }
+    PresetStore::setDefaultDirectoryForTests({});
+    const juce::String text = lines.joinIntoString("\n") + "\n";
+    std::printf("%s", text.toRawUTF8());
+    if (outFile != juce::File()) outFile.replaceWithText(text);
+}
+
 // ---- stress: create / process on an audio thread / open editor (on and off the desktop) / use / close / destroy ---------
 // Built with -fsanitize=address,undefined this is the lifetime check of the editor's timers and async calls, the overlay,
 // the drag-MIDI file, the display reader and the font singleton against a running audio thread.
@@ -929,6 +1131,12 @@ int main(int argc, char* argv[])
     const auto tmp = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("rm_wrapper_tests_" + juce::String(juce::Random::getSystemRandom().nextInt64()));
     tmp.createDirectory();
     PresetStore::setDefaultDirectoryForTests(tmp.getChildFile("default"));
+    if (argc >= 2 && juce::String(argv[1]) == "--editor-cost") {      // the editor's paint cost (information)
+        editorCost(argc >= 3 && juce::String(argv[2]) != "-" ? juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]) : juce::File(),
+                   tmp.getChildFile("cost"), argc >= 4 ? juce::String(argv[3]) : juce::String());
+        tmp.deleteRecursively();
+        return 0;
+    }
     if (argc >= 3 && juce::String(argv[1]) == "--stress") {           // the lifetime stress loop alone
         installHostLikeXErrorHandler();
         stress(juce::String(argv[2]).getIntValue(), tmp.getChildFile("stress"));
@@ -940,6 +1148,7 @@ int main(int argc, char* argv[])
     testSequencer();
     testMidi();
     testStartStop();
+    testBufferGrowth();
     testEditAndBypass();
     testState();
     testPresets(tmp.getChildFile("presets"));

@@ -72,7 +72,10 @@ bool RockMateProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 // ---- lifecycle ---------------------------------------------------------------------------------------------------------
 void RockMateProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
-    const int block = juce::jmax(16, samplesPerBlock);
+    // The engine is prepared once per sample rate, for blocks of up to max(host block, 4096) samples; process() runs it in
+    // pieces of at most that size whatever the host hands over. So a host changing its buffer size (Live's preferences,
+    // an offline render) never restarts the sound or re-settles the circuits: only a new sample rate does.
+    const int block = juce::jmax(kMinPreparedBlock, samplesPerBlock);
     // Parameters and the unit go to the engine BEFORE prepare(): prepare() solves the circuits' operating point and
     // settles them off-line for the present parameters and unit, so a restored session (e.g. BATTERY at 30 %) starts
     // settled instead of gliding from the defaults (which thumped at about -40 dBFS). setUnitSeed() with an unchanged
@@ -83,7 +86,7 @@ void RockMateProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     }
     engine.setUnitSeed(seed.load());
     appliedSeed.store(seed.load());
-    if (! prepared.load() || sampleRate != preparedRate.load() || block > scratchBlock) {
+    if (! prepared.load() || sampleRate != preparedRate.load()) {
         engine.prepare(sampleRate, block);
         scratch.assign(size_t((2 + 2 * kMaxVoices) * block), 0.f);
         scratchBlock = block;
@@ -511,7 +514,15 @@ PresetRef RockMateProcessor::currentPreset() const
     return presetRef;
 }
 
-juce::String RockMateProcessor::currentPresetName() const { return juce::String::fromUTF8(currentPreset().name.c_str()); }
+juce::String RockMateProcessor::currentPresetName() const
+{
+    const juce::ScopedLock sl(lock);
+    if (presetNameText.isEmpty() || presetRef.name != presetNameKey) {      // rebuilt only when the name changes
+        presetNameKey = presetRef.name;
+        presetNameText = juce::String::fromUTF8(presetRef.name.c_str());
+    }
+    return presetNameText;
+}
 
 bool RockMateProcessor::presetHasUnsavedChanges() const
 {

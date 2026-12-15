@@ -59,44 +59,40 @@ juce::String applyCase(const TextStyle& s, const juce::String& text)
     return t;
 }
 
-namespace {
-std::string cacheKey(const TextStyle& s, const juce::String& t)
+const Fonts::Run* Fonts::run(const TextStyle& s, const juce::String& raw) const
 {
-    char head[40];
-    std::snprintf(head, sizeof(head), "%d|%a|", int(s.face), double(s.size));
-    return std::string(head) + t.toStdString();
+    if (raw.isEmpty()) return nullptr;
+    const Key key { int(s.face), s.size, s.tracking, s.upper, raw };
+    auto it = cache.find(key);
+    if (it == cache.end()) {
+        const juce::String text = applyCase(s, raw);
+        if (cache.size() > kMaxCache) cache.clear();
+        Run r;
+        r.glyphs.addLineOfText(font(s.face, s.size), text, 0.f, 0.f);
+        const float t = s.tracking * s.size;
+        float right = 0.f;
+        for (int i = 0; i < r.glyphs.getNumGlyphs(); ++i) {
+            right = juce::jmax(right, r.glyphs.getGlyph(i).getRight());
+            r.glyphs.getGlyph(i).moveBy(t * float(i), 0.f);              // CSS letter-spacing after every glyph
+        }
+        r.width = right + t * float(r.glyphs.getNumGlyphs());
+        it = cache.emplace(key, std::move(r)).first;
+    }
+    return &it->second;
 }
-} // namespace
 
 float Fonts::width(const TextStyle& s, const juce::String& raw) const
 {
-    const juce::String text = applyCase(s, raw);
-    if (text.isEmpty()) return 0.f;
-    const auto key = cacheKey(s, text);
-    auto it = cache.find(key);
-    if (it == cache.end()) {
-        if (cache.size() > kMaxCache) cache.clear();
-        juce::GlyphArrangement ga;
-        ga.addLineOfText(font(s.face, s.size), text, 0.f, 0.f);
-        it = cache.emplace(key, std::move(ga)).first;
-    }
-    auto& ga = it->second;
-    float right = 0.f;
-    for (int i = 0; i < ga.getNumGlyphs(); ++i) right = juce::jmax(right, ga.getGlyph(i).getRight());
-    return right + s.tracking * s.size * float(ga.getNumGlyphs());
+    const Run* r = run(s, raw);
+    return r != nullptr ? r->width : 0.f;
 }
 
 void Fonts::draw(juce::Graphics& g, const TextStyle& s, const juce::String& raw, float x, float baseline, int align) const
 {
-    const juce::String text = applyCase(s, raw);
-    if (text.isEmpty()) return;
-    const float w = width(s, text);
-    const float x0 = align < 0 ? x : (align == 0 ? x - w * 0.5f : x - w);
-    const auto key = cacheKey(s, text);
-    juce::GlyphArrangement ga(cache.at(key));
-    const float t = s.tracking * s.size;
-    for (int i = 0; i < ga.getNumGlyphs(); ++i) ga.getGlyph(i).moveBy(x0 + t * float(i), baseline);
-    ga.draw(g);
+    const Run* r = run(s, raw);
+    if (r == nullptr || r->glyphs.getNumGlyphs() == 0) return;
+    const float x0 = align < 0 ? x : (align == 0 ? x - r->width * 0.5f : x - r->width);
+    r->glyphs.draw(g, juce::AffineTransform::translation(x0, baseline));
 }
 
 float Fonts::baselineInBox(const TextStyle& s, juce::Rectangle<float> box) const

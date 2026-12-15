@@ -166,6 +166,18 @@ jobs:
             "$bench" 8
           } 2>&1 | tee "$LOG_DIR/cpu-bench.txt"
 
+      - name: Editor paint cost on this Intel runner (CoreGraphics; information only; never fails the build)
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          wrapper="$(find "$TEST_BUILD_DIR" -type f -name rm_wrapper_tests -perm +111 | head -n 1)"
+          if [ -z "$wrapper" ]; then echo "editor cost: rm_wrapper_tests not built" | tee "$LOG_DIR/editor-cost.txt"; exit 0; fi
+          {
+            echo "== machine: $(sysctl -n machdep.cpu.brand_string), $(sysctl -n hw.ncpu) logical CPUs, macOS $(sw_vers -productVersion) (GitHub runner, shared host)"
+            echo "== the editor's 60 Hz tick and its repaints, drawn with CoreGraphics into a bitmap at 1x and 2x (Retina) (tests/wrapper_tests.cpp --editor-cost)"
+            "$wrapper" --editor-cost - || echo "editor cost: the measurement exited with status $?"
+          } 2>&1 | tee "$LOG_DIR/editor-cost.txt"
+
       - name: Run pluginval (strictness 8) on the built bundle, natively
         id: pluginval
         # Always ends with status 0 so that packaging, inspection and the install check still run and collect evidence;
@@ -363,6 +375,7 @@ jobs:
             else echo "package for publishing: NO (a required check failed or did not run; logs only)"; fi
             echo "tests (x86_64 native): $(tail -n 1 "$LOG_DIR/tests-shell.txt" 2>/dev/null || echo "rm_shell_tests: (did not run)")"
             echo "tests (x86_64 native): $(tail -n 1 "$LOG_DIR/tests-wrapper.txt" 2>/dev/null || echo "rm_wrapper_tests: (did not run)")"
+            echo "information only: logs/cpu-bench.txt (engine CPU), logs/editor-cost.txt (editor paint cost, CoreGraphics)"
             cat "$LOG_DIR/pluginval-version.txt" 2>/dev/null || true
             cat "$LOG_DIR/pluginval-status.txt" 2>/dev/null || echo "pluginval: (no status)"
             cat "$LOG_DIR/install-status.txt" 2>/dev/null || echo "install check: (did not run)"
