@@ -14,10 +14,13 @@ const char* const kFiles[] = {
 constexpr size_t kMaxCache = 600;
 } // namespace
 
-const Fonts& Fonts::get()
+const Fonts& Fonts::get() { return *getInstance(); }
+
+Fonts::~Fonts()
 {
-    static const Fonts f;
-    return f;
+    clearSingletonInstance();
+    cache.clear();          // shaped runs hold fonts (and so the typefaces): release them before the faces
+    for (auto& f : faces) f = nullptr;
 }
 
 Fonts::Fonts()

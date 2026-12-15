@@ -2,9 +2,10 @@
 
 UX designer, 15 Dec 2026. Panel: PANEL V2 built on the faceplate (`ux/canvas/project/Faceplate.dc.html`, approved by the
 user 15 Dec 2026); second view INSIDE THE TIN (`Inside.dc.html`, approved, with the research changes). Contract:
-`engine/EngineAPI.h` rev. 3. Ranges, defaults, value text and typed entry come from the engine's table
-(`engine/RmParams.cpp`); **the numbers marked (stub) are the stub engine's placeholders** and change when the reference
-engine's table is assembled (`scripts/assemble_from_workspace.sh`); the panel shows whatever the table says.
+`engine/EngineAPI.h` rev. 4. Ranges, defaults, value text and typed entry come from the engine's table
+(`engine/RmParams.cpp`, now the OPTIMISED engine's); **the numbers marked (stub) were the stub's**: where the engine's
+table differs (TEMPO default 45.703125 % = 120 BPM on the even law, 68 .. 236 BPM; VOLUME default 75 %; BATTERY 0 % = 3.8 V
+.. 100 % = 8.8 V), the table wins and the panel shows it.
 
 ## Gestures (master UI04)
 
@@ -25,10 +26,10 @@ Every gesture is a host gesture (begin / set / end), so hosts record and undo it
 
 | Control | Parameter (id) | Range, steps | Taper / law | Unit shown | Default | Notes |
 |---|---|---|---|---|---|---|
-| TEMPO knob (SLOW .. QUICK, wedge scale lit to the value) | `tempo` | 0..100 % pot rotation | rev. 3: 0 = SLOW, 100 = QUICK; an even (exponential) law: equal turn = equal tempo ratio (stub: 66 .. 234 BPM at TEQK mid, 9 V). The wedges, widening toward SLOW, read as the period scale | BPM | 47 % (stub; about 120 BPM) | FREE clock only. The hover / drag readout and the footer show the engine's live modelled tempo (`DisplaySnapshot.freeBpm`, supply and unit tolerance included) as the BEAT's tempo (F: x 4/3); in HOST SYNC both show "HOST" and the host's tempo |
-| SW·VOL knob (OFF .. MAX, ticks + arc lit to the value) | `volume` | 0..100 % | rev. 3: 0 = OFF; stub law: gain = rotation² (audio taper) | dB re 100 % (-inf at 0) | 72 % (stub; -5.7 dB) | the original's power switch is not modelled as off |
+| TEMPO knob (SLOW .. QUICK, wedge scale lit to the value) | `tempo` | 0..100 % pot rotation | rev. 3: 0 = SLOW, 100 = QUICK; an even (exponential) law: equal turn = equal tempo ratio (engine: 68 .. 236 BPM at TEQK mid, 9 V). The wedges, widening toward SLOW, read as the period scale | BPM | 45.703125 % (120 BPM; a multiple of 100/1024, exact as the host's float) | FREE clock only. The hover / drag readout and the footer show the engine's live modelled tempo (`DisplaySnapshot.freeBpm`, supply and unit tolerance included) as the BEAT's tempo (F: x 4/3); in HOST SYNC both show "HOST" and the host's tempo |
+| SW·VOL knob (OFF .. MAX, ticks + arc lit to the value) | `volume` | 0..100 % | rev. 3: 0 = OFF; engine law: an audio-taper pot (`taperA`) in the output divider (`volumeGainNominal`) | dB re 100 % (-inf at 0) | 75 % | the original's power switch is not modelled as off |
 | RHYTHM dial + letters A-F + stave boxes | `rhythm` | 6 choices A..F | — | letter, name | D ROCK BEAT | red pointer animates (140 ms ease-out) to the selected letter |
-| START STOP (red round button) | `run` | off / on | — | — | on | FREE: plays while on. HOST SYNC: plays while on AND the host plays. A start restarts the counter at step 1 (`kEvRestart`) |
+| START STOP (red round button) | `run` | off / on | — | — | on | FREE: plays while on. HOST SYNC: plays while on AND the host plays. A start puts the counter on step 1 at the next block's first sample (`kEvStart`); a stop halts there (`kEvStop`) |
 | SOLO (white round button, red ring while held) | `solo` | off / on, momentary | — | — | off | SD + BD on the clock while held, also while stopped (rev. 2/3); never saved held |
 | SOLO boxes (quarter / 8ths / 16ths under SOLO) | `solo_rate` | QUARTER, EIGHTH, SIXTEENTH | — | the selected box has a 2 pt white border; its notes turn red while SOLO is held | SIXTEENTH (the original) | rev. 3 extension: fires every 4 / 2 / 1 clock steps counted from the press |
 | Matrix pads BASS SNARE HI-HAT TOM | (no parameter) | — | — | the pad glows with the engine's own envelope of that voice | — | strike at full velocity (MIDI VELOCITY applies only to MIDI) |
@@ -61,7 +62,7 @@ Every gesture is a host gesture (begin / set / end), so hosts record and undo it
 | MIDI VELOCITY FIXED (ORIGINAL) / VELOCITY | `velocity` | 2 choices | — | — | FIXED | |
 | OVERSAMPLING 1×·1× / 2×·4× / 4×·8× | `os_play` + `os_render` | three approved pairs | — | the matching pair highlighted; a pair set elsewhere that is none of these highlights none (the header's OS box shows the exact values) | 1× · 1× | |
 | MIDI IN · DIRECT OUTS cards: note button | MIDI map (state) | 0..127 | — | note name, "LISTENING…" while learning | C1 D1 F#1 F1 | `MIDI.md` |
-| BATTERY CHARGE knob | `battery` | 0..100 % | stub: 6.4 V (0 %) .. 9.0 V (100 %) linear | volts (the modelled rail now) + fresh / used / tired | 85 % | the slot is dim while SUPPLY = ADAPTER |
+| BATTERY CHARGE knob | `battery` | 0..100 % | engine: 3.8 V (0 %) .. 8.8 V (100 %); below about 20 % the noise voices collapse | volts (the modelled rail now) + fresh / used / tired | 85 % | the slot is dim while SUPPLY = ADAPTER |
 | UNIT № + NEW UNIT | unit seed (state) | 1..9999 | — | "UNIT № 0417" | 0417 | component tolerances of this instance; saved with the session and with USER presets |
 | Signal path lamps CLOCK COUNTER MATRIX VOICES OUTPUT | — | — | — | lamps | — | truthful (UI06): CLOCK = the counter's ÷2 stage while the clock runs; COUNTER = running, with "step n / length"; MATRIX = a trigger in the last 60 ms; VOICES = any envelope above 5 %; OUTPUT = main-out block peak above -36 dBFS |
 | ‹ CLOSE THE LID | view (state) | — | — | — | — | |

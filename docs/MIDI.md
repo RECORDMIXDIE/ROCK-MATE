@@ -18,7 +18,7 @@ and the audio of the BD direct out starting at the note's sample).
 | TOM | 41 F1 | note-on strikes the voice | `kEvTrigger`, voice 3 |
 | Rhythm A..F | 24..29 (C0..F0) | note-on selects the rhythm; the RHYTHM parameter follows | `kEvSelectRhythm`, voice = 0..5 |
 | SOLO | 30 (F#0) | held from note-on to note-off (OR-ed with the panel's SOLO) | `kEvSoloOn` / `kEvSoloOff` |
-| START/STOP | 31 (G0) | each note-on toggles RUN; a start restarts the pattern from step 1 at the note's sample | `kEvRestart` on a start |
+| START/STOP | 31 (G0) | each note-on toggles RUN at the note's own sample: a start puts the counter on step 1 there (silent before it), a stop halts there (a hit due earlier in the same block still sounds) | `kEvStart` / `kEvStop` (contract rev. 4) |
 
 - The four voice notes are the contract's defaults (`rm::voiceInfo(v).defaultMidiNote`, EngineAPI.h rev. 3) and can be
   changed per instance (MIDI learn, below). The control notes 24..31 are fixed.
@@ -27,10 +27,10 @@ and the audio of the BD direct out starting at the note's sample).
 - **Velocity**: the panel's MIDI VELOCITY switch (`kVelocity`): FIXED (ORIGINAL), the default, ignores it (the
   original has fixed levels); VELOCITY scales the strike. On-screen pads strike at full velocity.
 - **Note-off** matters only for SOLO. All Notes Off / All Sound Off release a MIDI-held SOLO.
-- **Timing**: note-ons are sample-accurate (the event's offset in the block). A START/STOP note changes the RUN parameter
-  for the whole block (the contract carries RUN as a parameter); the restart of the counter is at the note's sample. The
-  stub engine stays silent from the block start to that sample, so a MIDI start sounds on its sample; how the reference
-  engine treats the first samples of such a block is the algo engineer's (contract request in `SHELL_NOTES.md`).
+- **Timing**: every note-on is sample-accurate (the event's offset in the block), START/STOP included (`kEvStart` /
+  `kEvStop`, contract rev. 4; tested at odd offsets with 77-, 509-, 512- and 1031-sample blocks). The panel's START/STOP
+  button acts at the start of the next block (its event is queued before the RUN parameter changes, so no block sees the
+  parameter flip without the event).
 - **The host sees the change**: a rhythm-select or START/STOP note changes the RHYTHM / RUN parameter on the audio thread
   (the value only); the processor's 20 Hz message-thread timer then tells the host (`setValueNotifyingHost`), so the host's
   display and a saved session follow. No gesture is opened, so a host does not record these as automation.

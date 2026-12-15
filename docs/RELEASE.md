@@ -14,8 +14,9 @@ workflow never ran) to the runner that starts for this public repository: **`mac
   natively on x86_64, package, both slices inspected, install + verify, pluginval on the installed copy, published to
   `installers`), after two fixes: `otool -arch all` (it had read only the host slice) and the executable bit of
   `scripts/verify_install_macos.sh` in git (now checked by `tools/check_route.sh`).
-- **The engine in the tree is the STUB** (`engine/ENGINE_SOURCE.txt` "kind: STUB"). A package built now is named
-  `RECORDMIXDIE_ROCK-MATE_0.1.0_macOS_Universal_STUB_ENGINE_ROUTE_TEST.pkg` and is **NOT FOR THE USER**.
+- **The engine in the tree is the OPTIMISED engine** since cfab5db (`engine/ENGINE_SOURCE.txt` "kind: OPTIMISED"). A
+  package built now is named `RECORDMIXDIE_ROCK-MATE_0.1.0_macOS_Universal_PREVIEW.pkg`: an engineering preview, which
+  goes to the user only when the lead says so (four review passes first).
 - **Intel runner**: the x86_64 slice is built, tested, validated (pluginval) and loaded natively on real Intel hardware.
   **The arm64 slice is compiled and inspected (lipo, otool, nm, codesign), never executed.** Nothing runs on macOS 12
   (the artist's version) or in a DAW.

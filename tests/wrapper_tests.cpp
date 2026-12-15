@@ -13,9 +13,11 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include <atomic>
+#include <thread>
 #include <cstdio>
 #include <cstdlib>
 #include <new>
+#include <dlfcn.h>
 
 using namespace rm;
 
@@ -29,6 +31,14 @@ void* operator new(std::size_t n)
     throw std::bad_alloc();
 }
 void* operator new[](std::size_t n) { return operator new(n); }
+void* operator new(std::size_t n, const std::nothrow_t&) noexcept      // the nothrow forms too (std::stable_sort uses
+{                                                                        // them; under ASan its own would pair with our free)
+    if (g_countAllocs) g_allocs.fetch_add(1);
+    return std::malloc(n == 0 ? 1 : n);
+}
+void* operator new[](std::size_t n, const std::nothrow_t& t) noexcept { return operator new(n, t); }
+void operator delete(void* p, const std::nothrow_t&) noexcept { std::free(p); }
+void operator delete[](void* p, const std::nothrow_t&) noexcept { std::free(p); }
 void operator delete(void* p) noexcept { std::free(p); }
 void operator delete[](void* p) noexcept { std::free(p); }
 void operator delete(void* p, std::size_t) noexcept { std::free(p); }
@@ -53,6 +63,7 @@ struct FakePlayHead : juce::AudioPlayHead {
 };
 
 static constexpr double kSr = 48000.0;
+static double g_sr = kSr;          // the rate render() advances the play head at (the sample-rate checks change it)
 
 // Silence and onsets as an engine with a physical idle floor allows (the reference engine idles near -111 dBFS rms,
 // <= -90 dBFS peak): "silent" = peak at or below -90 dBFS; "onset" = the first sample above -60 dBFS. Bypass after its
@@ -100,7 +111,7 @@ static juce::AudioBuffer<float> render(RockMateProcessor& p, FakePlayHead& ph, i
         g_countAllocs = false;
         if (allocsOut != nullptr) *allocsOut += g_allocs.load();
         for (int c = 0; c < ch; ++c) out.copyFrom(c, done, buf, c, 0, n);
-        ph.ppq += double(n) * ph.bpm / 60.0 / kSr;
+        ph.ppq += double(n) * ph.bpm / 60.0 / g_sr;
         done += n;
     }
     return out;
@@ -175,6 +186,23 @@ static void testSequencer()
         p->readDisplay(d);
         CHECK(d.lastHit[0] == 48000u, "block %d: BD of step 9 at 48000 (%llu)", block, (unsigned long long) d.lastHit[0]);
         CHECK(d.lastHit[2] == 48000u, "block %d: HH of step 9 at 48000", block);
+    }
+    // the user works at 88.2 kHz and above: the 16th grid lands on its sample at every common rate (step 7 = 0.75 s at 120 BPM)
+    for (double sr : { 44100.0, 88200.0, 96000.0, 176400.0, 192000.0 }) {
+        g_sr = sr;
+        FakePlayHead ph;
+        auto q = std::make_unique<RockMateProcessor>();
+        q->setPlayHead(&ph);
+        q->setRateAndBufferSizeDetails(sr, 512);
+        q->prepareToPlay(sr, 512);
+        const int at = int(0.75 * sr);
+        int allocs = 0;
+        const auto r = render(*q, ph, at + 600, 512, {}, false, &allocs);
+        DisplaySnapshot d;
+        q->readDisplay(d);
+        CHECK(d.lastHit[0] == std::uint64_t(at), "%.1f kHz: BD of step 7 at sample %d (got %llu)", sr / 1000.0, at, (unsigned long long) d.lastHit[0]);
+        CHECK(allocs == 0 && r.getMagnitude(0, 0, r.getNumSamples()) > 0.01f, "%.1f kHz: sounds, no allocation", sr / 1000.0);
+        g_sr = kSr;
     }
     // block-size independence of the whole output (main and the four direct outs)
     FakePlayHead a, b;
@@ -267,9 +295,10 @@ static void testMidi()
     CHECK(p->getIndex(kRun) == 0, "stopped before START");
     render(*p, ph, 512, 512, { { 64, juce::MidiMessage::noteOn(1, 31, 1.0f) } });
     ev = p->lastEventsForTests();
-    CHECK(p->getIndex(kRun) == 1 && ev.count == 1 && ev.events[0].type == kEvRestart && ev.events[0].offset == 64, "G0 starts at 64, from step 1");
+    CHECK(p->getIndex(kRun) == 1 && ev.count == 1 && ev.events[0].type == kEvStart && ev.events[0].offset == 64, "G0 starts at 64 (kEvStart)");
     render(*p, ph, 512, 512, { { 64, juce::MidiMessage::noteOn(1, 31, 1.0f) } });
-    CHECK(p->getIndex(kRun) == 0, "G0 again stops");
+    ev = p->lastEventsForTests();
+    CHECK(p->getIndex(kRun) == 0 && ev.count == 1 && ev.events[0].type == kEvStop && ev.events[0].offset == 64, "G0 again stops at 64 (kEvStop)");
     // learn
     p->startLearn(3);
     CHECK(p->learningVoice() == 3, "learning TOM");
@@ -294,6 +323,81 @@ static void testMidi()
         return render(*q, ph, 2048, 512, { { 0, juce::MidiMessage::noteOn(1, 36, vel) } }).getMagnitude(2, 0, 2048);
     };
     CHECK(peakOf(0.25f) < 0.5f * peakOf(1.0f), "VELOCITY: a soft note is quieter");
+}
+
+// ---- START / STOP at their samples (contract rev. 4) ---------------------------------------------------------------------------
+static std::uint64_t clockNow(RockMateProcessor& p) { DisplaySnapshot d; p.readDisplay(d); return d.sampleClock; }
+
+static void testStartStop()
+{
+    // HOST SYNC, 120 BPM: ROM D has BD + HH on step 7 = sample 36000 and on step 9 = 48000.
+    for (int bs : { 509, 77, 1031, 512 }) {
+        const int k = 36000 / bs, blockEnd = (k + 1) * bs;
+        if (blockEnd - 1 <= 36000) continue;                       // no room after the hit in its own block
+        const int stopAt = 36000 + (blockEnd - 1 - 36000) / 2 + ((blockEnd - 1 - 36000) / 2 % 2 == 0 ? 1 : 0);
+        FakePlayHead ph;
+        auto p = makePrepared(ph, false, bs);
+        render(*p, ph, blockEnd, bs, { { juce::jmin(stopAt, blockEnd - 1), juce::MidiMessage::noteOn(1, 31, 1.0f) } });
+        DisplaySnapshot d;
+        p->readDisplay(d);
+        CHECK(d.lastHit[0] == 36000u && d.lastHit[2] == 36000u, "block %d: a MIDI STOP at %d keeps the hit at 36000 in the same block (BD %llu)",
+              bs, stopAt, (unsigned long long) d.lastHit[0]);
+        CHECK(! d.running && p->getIndex(kRun) == 0, "block %d: stopped", bs);
+        render(*p, ph, 24000, bs);
+        p->readDisplay(d);
+        CHECK(d.lastHit[0] == 36000u && d.lastHit[2] == 36000u, "block %d: nothing after the STOP (step 9 at 48000 does not sound)", bs);
+    }
+    // a MIDI STOP just before a hit in the same block suppresses it
+    {
+        FakePlayHead ph;
+        auto p = makePrepared(ph, false, 509);
+        const int k = 36000 / 509;
+        render(*p, ph, (k + 1) * 509, 509, { { 35995, juce::MidiMessage::noteOn(1, 31, 1.0f) } });
+        DisplaySnapshot d;
+        p->readDisplay(d);
+        CHECK(k * 509 <= 35995 && d.lastHit[0] < 36000u, "a STOP at 35995 silences the hit due at 36000 (BD %llu)", (unsigned long long) d.lastHit[0]);
+    }
+    // a MIDI START at an odd offset in FREE: step 1 (BD in ROM D) sounds at that sample, silence before it
+    for (int bs : { 509, 77, 1031 }) {
+        FakePlayHead ph;
+        ph.playing = false;
+        auto p = makePrepared(ph, false, bs);
+        setParam(*p, kClock, 1.0);
+        setParam(*p, kRun, 0.0);
+        render(*p, ph, ((24000 + bs - 1) / bs) * bs, bs);              // stopped, settled (0.5 s, whole blocks)
+        const std::uint64_t base = clockNow(*p);
+        const int startAt = bs * 3 + (bs / 2 | 1);                      // an odd offset in the fourth block
+        const auto r = render(*p, ph, bs * 8, bs, { { startAt, juce::MidiMessage::noteOn(1, 31, 1.0f) } });
+        DisplaySnapshot d;
+        p->readDisplay(d);
+        CHECK(d.lastHit[0] == base + std::uint64_t(startAt), "block %d: MIDI START at +%d fires step 1 there (BD at +%lld)", bs, startAt,
+              (long long) (d.lastHit[0] - base));
+        CHECK(silent(r, 0, 0, startAt), "block %d: silent before the START (%.1f dBFS)", bs, double(peakDb(r, 0, 0, startAt)));
+        const int on = onset(r, 0, startAt);
+        CHECK(on >= startAt && on <= startAt + 96, "block %d: the main out sounds from the START (onset +%d)", bs, on - startAt);
+    }
+    // the panel's START / STOP: at the start of the next block
+    {
+        FakePlayHead ph;
+        ph.playing = false;
+        auto p = makePrepared(ph, false, 509);
+        setParam(*p, kClock, 1.0);
+        render(*p, ph, 509 * 20, 509);
+        p->toggleRun();                                                // STOP
+        render(*p, ph, 509, 509);
+        auto ev = p->lastEventsForTests();
+        DisplaySnapshot d;
+        p->readDisplay(d);
+        CHECK(ev.count == 1 && ev.events[0].type == kEvStop && ev.events[0].offset == 0 && ! d.running, "panel STOP: kEvStop at the block start");
+        render(*p, ph, 509 * 10, 509);
+        const std::uint64_t base = clockNow(*p);
+        p->toggleRun();                                                // START
+        render(*p, ph, 509, 509);
+        ev = p->lastEventsForTests();
+        p->readDisplay(d);
+        CHECK(ev.count == 1 && ev.events[0].type == kEvStart && ev.events[0].offset == 0 && d.running, "panel START: kEvStart at the block start");
+        CHECK(d.lastHit[0] == base, "panel START: step 1 at the block's first sample (BD at +%lld)", (long long) (d.lastHit[0] - base));
+    }
 }
 
 // ---- patterns, bypass ------------------------------------------------------------------------------------------------------------
@@ -742,15 +846,100 @@ static void snapshots(const juce::File& out, const juce::File& dir)
     PresetStore::setDefaultDirectoryForTests({});
 }
 
+// ---- stress: create / process on an audio thread / open editor (on and off the desktop) / use / close / destroy ---------
+// Built with -fsanitize=address,undefined this is the lifetime check of the editor's timers and async calls, the overlay,
+// the drag-MIDI file, the display reader and the font singleton against a running audio thread.
+static void stress(int iterations, const juce::File& dir)
+{
+    PresetStore::setDefaultDirectoryForTests(dir);
+    for (int it = 0; it < iterations; ++it) {
+        FakePlayHead ph;
+        auto p = makePrepared(ph, (it % 2) == 0, 256);
+        p->presetStore().setDirectory(dir);
+        if ((it % 3) == 1) setParam(*p, kClock, 1.0);
+        std::atomic<bool> running { true };
+        std::thread audio([&] {
+            juce::AudioBuffer<float> buf(p->getTotalNumOutputChannels(), 256);
+            juce::MidiBuffer mb;
+            int n = 0;
+            while (running.load()) {
+                buf.clear();
+                mb.clear();
+                if ((++n % 37) == 0) mb.addEvent(juce::MidiMessage::noteOn(1, 36 + (n % 7), 0.8f), n % 256);
+                if ((n % 101) == 0) mb.addEvent(juce::MidiMessage::noteOn(1, 31, 1.0f), 17);
+                p->processBlock(buf, mb);
+                ph.ppq += 256.0 * ph.bpm / 60.0 / kSr;
+                std::this_thread::sleep_for(std::chrono::microseconds(200));
+            }
+        });
+        for (int round = 0; round < 2; ++round) {
+            std::unique_ptr<juce::AudioProcessorEditor> base(p->createEditor());
+            auto* ed = dynamic_cast<RockMateEditor*>(base.get());
+            if ((it + round) % 2 == 0) { ed->addToDesktop(0); ed->setVisible(true); }       // a real window (peer) too
+            pump();
+            ed->overlay().openPresetMenu(ed->panel().presetBar().nameBox());
+            pump();
+            ed->overlay().dismiss();
+            ed->panel().matrix().clickReset();
+            p->matrixClick(it % 4, (it * 3) % 16);
+            p->writeMidiClipFile();
+            p->padHit(it % 4);
+            ed->showView(shell::View::inside);
+            p->newUnit();
+            pump();
+            ed->overlay().openTypedEntry({ 100.f, 100.f, 90.f, 20.f }, kTempo);
+            juce::MemoryBlock mb;
+            p->getStateInformation(mb);
+            p->setStateInformation(mb.getData(), int(mb.getSize()));
+            ed->showView(shell::View::panel);
+            ed->setSize(600 + (it * 37) % 540, 600 + (it * 37) % 540);
+            pump();
+            base.reset();                                     // the editor closes while audio runs
+        }
+        pump();
+        running.store(false);
+        audio.join();
+        p.reset();
+        pump();
+    }
+    PresetStore::setDefaultDirectoryForTests({});
+    std::printf("stress: %d create / edit / close / destroy cycles done\n", iterations);
+}
+
+// A plug-in host installs its own X error handler (JUCE installs one only in a standalone app); this console test
+// has none, so Xlib's default would exit at the first asynchronous X error. Log and ignore, as a host does.
+struct XErrorEventMirror { int type; void* display; unsigned long resourceid, serial; unsigned char error_code, request_code, minor_code; };
+static std::atomic<int> g_xErrors { 0 };
+static int logXError(void*, XErrorEventMirror* e)
+{
+    if (g_xErrors.fetch_add(1) < 8) std::printf("X error ignored (as a host does): code %d, request %d\n", int(e->error_code), int(e->request_code));
+    return 0;
+}
+static void installHostLikeXErrorHandler()
+{
+    using Handler = int (*)(void*, XErrorEventMirror*);
+    if (void* x11 = dlopen("libX11.so.6", RTLD_LAZY))
+        if (auto set = reinterpret_cast<Handler (*)(Handler)>(dlsym(x11, "XSetErrorHandler")))
+            set(logXError);
+}
+
 int main(int argc, char* argv[])
 {
     juce::ScopedJuceInitialiser_GUI gui;
     const auto tmp = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("rm_wrapper_tests_" + juce::String(juce::Random::getSystemRandom().nextInt64()));
     tmp.createDirectory();
     PresetStore::setDefaultDirectoryForTests(tmp.getChildFile("default"));
+    if (argc >= 3 && juce::String(argv[1]) == "--stress") {           // the lifetime stress loop alone
+        installHostLikeXErrorHandler();
+        stress(juce::String(argv[2]).getIntValue(), tmp.getChildFile("stress"));
+        tmp.deleteRecursively();
+        std::printf("rm_wrapper_tests: stress only (%d X errors ignored)\n", g_xErrors.load());
+        return 0;
+    }
     testIdentity();
     testSequencer();
     testMidi();
+    testStartStop();
     testEditAndBypass();
     testState();
     testPresets(tmp.getChildFile("presets"));

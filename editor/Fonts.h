@@ -28,10 +28,14 @@ inline TextStyle lbl(float size = 10.f) { return { Face::label, size, 0.14f, tru
 inline TextStyle mono(float size)      { return { Face::mono, size, 0.f, false }; }
 }
 
-class Fonts
+// The typefaces live in a JUCE DeletedAtShutdown singleton: released when JUCE shuts down (the VST3 module's exit, or
+// a ScopedJuceInitialiser_GUI ending), never by a C++ static destructor after JUCE's own font machinery is gone.
+class Fonts : private juce::DeletedAtShutdown
 {
 public:
     static const Fonts& get();                      // message thread
+    ~Fonts() override;
+    JUCE_DECLARE_SINGLETON_INLINE(Fonts, false)
     juce::Font font(Face f, float size) const;
     float ascent(const TextStyle& s) const;
     float descent(const TextStyle& s) const;
@@ -44,8 +48,8 @@ public:
                    int align = 0) const;
     float baselineInBox(const TextStyle& s, juce::Rectangle<float> box) const;
 
-private:
     Fonts();
+private:
     std::array<juce::Typeface::Ptr, size_t(Face::count)> faces;
     std::array<float, size_t(Face::count)> asc {}, desc {};
     mutable std::map<std::string, juce::GlyphArrangement> cache;

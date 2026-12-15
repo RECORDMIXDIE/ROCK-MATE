@@ -1,8 +1,8 @@
 # ROCK-MATE — shell and editor notes
 
 UX designer (shell, editor and macOS release route), 15 Dec 2026, for the lead engineer. ROCK-MATE 0.1.0, RECORDMIXDIE.
-Contract: `engine/EngineAPI.h` **rev. 3**. Engine in this tree: the **STUB** (`engine/ENGINE_SOURCE.txt`), which is not
-the instrument's sound. Numbers marked "measured" were produced on the Linux team machine by the programs named; nothing
+Contract: `engine/EngineAPI.h` **rev. 4**. Engine in this tree since cfab5db: the CPU expert's **OPTIMISED** engine
+(`engine/ENGINE_SOURCE.txt`); the stub stays in `engine-stub/`. Numbers marked "measured" were produced on the Linux team machine by the programs named; nothing
 in this file has been compiled, loaded or installed on a Mac (the workflow does that: `RELEASE.md`).
 
 Contents: 1 what exists · 2 identity · 3 the engine and how to swap it · 4 buses · 5 parameters and host behaviour ·
@@ -15,13 +15,13 @@ Contents: 1 what exists · 2 identity · 3 the engine and how to swap it · 4 bu
 |---|---|
 | `CMakeLists.txt` | JUCE 8.0.8, C++17, VST3 instrument `ROCK-MATE`, Universal `arm64;x86_64`, macOS 11.0; tests |
 | `engine/` | `EngineAPI.h` (the lead's contract, unchanged), `RmParams.cpp` (the engine's parameter table, voices, ROM), `ENGINE_SOURCE.txt` (kind + SHA-256 of every engine file) |
-| `dsp/` | the engine's sources as assembled (now `StubEngine.cpp`) |
+| `dsp/` | the engine's sources as assembled (now the OPTIMISED engine: `RmEngine.cpp`, `RmAnalog.h`, `RmMna.h`, `RmClock.h`, ...) |
 | `engine-stub/` | the stub kept permanently: `StubEngine.cpp`, `RmParams.cpp` |
 | `plugin/` | the shell: `PluginProcessor` (AudioProcessor), `RmParameter` (host parameter), `ParamSpec` (shell view of the table), `Patterns` (USER bank, matrix rule, MIDI clip writer), `MidiMap`, `StateCodec`, `PresetModel`, `PresetStore`, `SpscQueue`, `Identity.h` |
 | `editor/` | `PluginEditor` (window, scale, views, timer), `Faceplate` (PANEL), `InsideView`, `Notation` (stave renderer), `Controls` (knobs, switches, text buttons), `Menus` (preset bar, OS, bypass, overlay menus, typed entry), `Fonts`, `Theme.h`, `Model.h`, `editor.cmake` |
 | `resources/fonts/` | eleven static Archivo instances (`tools/make_font_instances.py`), IBM Plex Mono Regular (unmodified); `licences/OFL-archivo.txt`, `OFL-ibmplexmono.txt` (shipped in `Contents/Resources`) |
-| `tests/` | `shell_tests.cpp` (no JUCE), `wrapper_tests.cpp` (the real processor and editor; `--snapshots`) |
-| `tools/` | `make_font_instances.py`, `render_mockup.py` + `mockup_shim.js` (renders the approved mockups in headless Chrome with the plugin's fonts, writes element boxes as JSON), `compare_snapshots.py`, `check_route.sh` |
+| `tests/` | `shell_tests.cpp` (no JUCE), `wrapper_tests.cpp` (the real processor and editor; `--snapshots`; `--stress N`) |
+| `tools/` | `make_font_instances.py`, `render_mockup.py` + `mockup_shim.js` (renders the approved mockups in headless Chrome with the plugin's fonts, writes element boxes as JSON), `compare_snapshots.py`, `check_route.sh`, `measure_presets.cpp` (measures the STOCK presets through the engine API), `pluginval_loop.sh` (N pluginval runs under gdb, keeps crash evidence) |
 | `scripts/` | `assemble_from_workspace.sh`, `make_installer_macos.sh`, `verify_install_macos.sh`, `pkg/preinstall`, `pkg/postinstall` |
 | `.github/workflows/macos-installer.yml` | the release route on `macos-15-intel` (`RELEASE.md`); the runner probe is deleted |
 | `docs/` | this file, `RELEASE.md`, `MIDI.md`, `UX_CONTROLS.md`, `snapshots/` (+ `mockup_reference/`) |
@@ -80,7 +80,13 @@ buses on routing). **Not verified in Live by anyone on the team** (no DAW here);
   (`RmParameter`, `ParamSpec`). Discrete parameters snap. `getBypassParameter()` = BYPASS: the panel's and the host's
   bypass are one switch. `processBlockBypassed` (never called by JUCE's VST3 wrapper when a bypass parameter exists)
   forces the engine's bypass for that block without touching the parameter.
-- Changed parameters are pushed to the engine at the start of each block (`setParam`, plain value).
+- Changed parameters are pushed to the engine at the start of each block (`setParam`, plain value). Parameters and the
+  unit go to the engine BEFORE `prepare()` (the engine settles its circuits for them there; lead, 0a61517).
+- START/STOP (contract rev. 4): a MIDI START/STOP note becomes `kEvStart` / `kEvStop` at the note's own sample (the RUN
+  parameter flips in the same block; the engine applies the flip at the event). The panel's button queues the event
+  (offset 0 of the next block) BEFORE it changes RUN. Tested: a MIDI STOP after a hit in the same block keeps the hit and
+  silences the next; a STOP 5 samples before a hit silences it; a MIDI START at an odd offset fires step 1 on that
+  sample with silence before it; blocks of 77, 509, 512 and 1031 samples; the panel's START and STOP at the block start.
 - `getTailLengthSeconds()` = +infinity (FREE mode sounds with no input); latency = `engine.latencySamples()`, re-reported
   by the message-thread timer when it changes (an OS change).
 - `releaseResources()` and `reset()` do nothing to the engine (a transport stop must not restart the counter; HOST
@@ -92,13 +98,20 @@ buses on routing). **Not verified in Live by anyone on the team** (no DAW here);
 
 The engine is called from the audio thread only (and from `prepareToPlay`). The message thread hands over: parameter
 values (the parameters' atomics), the MIDI map (four atomics), the learn request (atomic), the unit seed (atomic; applied
-by the audio thread at the next block, see contract request 2), pad hits and START restarts (a 256-slot SPSC queue),
+by the audio thread at the next block: `setUnitSeed` is real-time safe from rev. 4), pad hits and the panel's START / STOP (a 256-slot SPSC queue),
 USER patterns (`Engine::stageUserPatterns`, the engine's own lock-free staging). `processBlock` allocates, locks and logs
 nothing (measured: 0 allocations over every test render, all block sizes, with a counting `operator new`). The editor
 never calls the engine: it reads the parameters' atomics and the display seqlock.
 
 MIDI-driven parameter changes (rhythm select, START/STOP note) store the value from the audio thread without notifying;
 the processor's 20 Hz timer then calls `setValueNotifyingHost` on the message thread.
+
+Lifetimes: the editor's timers stop in its destructor; the overlay's `callAsync` holds a `SafePointer`; the typefaces live
+in a JUCE `DeletedAtShutdown` singleton (`Fonts`), released at JUCE's shutdown rather than by a C++ static destructor when
+the module unloads (hygiene: the old function-local static did not trip ASan either). Checked by `rm_wrapper_tests --stress
+N` built with ASan + UBSan + LeakSanitizer: an audio thread processes blocks with MIDI notes and START / STOP while the
+editor is created twice per cycle (on and off the desktop), its menus, typed entry, views, matrix, RESET, DRAG MIDI file,
+pads, new unit, state round trip and resize are used, and it is destroyed with the audio running.
 
 ## 7. State (master ST01-ST03)
 
@@ -128,10 +141,25 @@ in red ("NOT SAVED: EMPTY NAME / NO FOLDER / WRITE FAILED / READ-BACK"). A user 
 Files: `~/Library/Application Support/RECORDMIXDIE/ROCK-MATE/Presets/<name>.rockmatepreset` (Linux `~/.config/...`);
 the per-user interface size in `.../ROCK-MATE/Settings.txt`.
 
-STOCK (from the real controls only; plain names; **values are the stub's laws and must be re-listened to with the
-reference engine**): Fresh Battery (D, BATTERY 100 %), Tired Battery (F, slower, BATTERY 18 %), Low Bass Drum (B, BD PIT
-22 %, BD LEN 70 %, BD VOL 62 %), Short Bass Drum (C, BD LEN 18 %, BD PIT 68 %), More Noise (E, NOISE 74 %, GAIN 66 %, HH
-VOL 70 %), Direct Outs via Amp (A, VIA OUTPUT STAGE, VELOCITY on).
+STOCK, from the real controls only, plain names. **Checked against the OPTIMISED engine through its API**
+(`tools/measure_presets.cpp`: transport stopped, FREE, settled 1 s at 48 kHz, each voice struck once on its CLEAN direct
+out; 15 Dec 2026). TEMPO values are multiples of 100/1024 % (exact as the host's float) on the even law (TEMPO 0 = 68,
+100 = 236 BPM at TEQK mid); VOLUME 75 % = the table's default.
+
+| Preset | Sets | Measured (Default: 9.01 V, 120.0 BPM, BD 71.1 Hz / 266 ms to -40 dB / -19.2 dBFS, SD rms -34.0, HH pk -23.5 / rms -42.0, main -12.5 dBFS) |
+|---|---|---|
+| Fresh Battery | D, TEMPO 45.703125 %, SUPPLY BATTERY, charge 100 % | rail 8.80 V, 120.0 BPM |
+| Tired Battery | F, TEMPO 0 % (slowest clock), BATTERY 25 % | rail 6.51 V; beat 91.4 BPM (clock 68.5, F's beat x 4/3); main -19.8 dBFS (-7.3 dB), BD decay 184 ms, SD rms -37.8 |
+| Low Bass Drum | B, TEMPO 31.0546875 % (100 BPM), BD PIT 0, BD LEN 75, BD VOL 60 | BD f0 61.5 Hz (-13.5 %), 421 ms, -16.5 dBFS |
+| Short Bass Drum | C, TEMPO 53.3203125 % (132 BPM), BD LEN 5, BD PIT 60, BD VOL 55 | BD 150 ms, f0 79.3 Hz |
+| More Noise | E, TEMPO 58.10546875 % (140 BPM), NOISE 100, GAIN 85, HH VOL 60 | HH pk -19.5 / rms -38.4 (+4.0 / +3.6 dB), SD rms -32.9 (+1.1 dB) |
+| Direct Outs via Amp | A, TEMPO 40.13671875 % (112 BPM), VIA OUTPUT STAGE, VELOCITY | 112.0 BPM; levels as Default |
+
+What the sweeps showed (and the earlier stub-era values got wrong): the BATTERY rail does not move the clock on this
+engine (120.0 BPM from 15 % to 100 %), so "Tired Battery" is slow by its TEMPO, not by the sag; below about 20 % the
+noise voices collapse (HH -44.6 dBFS peak at 15 %), so 25 % is the lowest musical charge; BD LEN also lowers BD f0
+(78 -> 66 Hz across its travel); NOISE and GAIN raise the noise voices only modestly (+3.1 / +0.9 dB HH at 100 %); HH VOL
+loads the shared mix node (at 100 % the other voices drop about 6 dB). Nobody has listened: these are measurements.
 
 ### The matrix rule and RESET TO ROM (lead decision, 15 Dec 2026)
 
@@ -181,19 +209,21 @@ processor keeps the undo until a newer edit of that letter, a preset or a sessio
 | TEMPO value while hovered | — | "HOST 120.0" in HOST SYNC, the modelled BPM in FREE | as the brief asks for the TEMPO readout |
 | No PROVISIONAL tag | (brief draft) | none | rev. 2: ROM patterns are PANEL-READ (`romPatternsAreProvisional()` false) |
 
-## 11. Tests and evidence (Linux, measured 15 Dec 2026, STUB engine)
+## 11. Tests and evidence (Linux, measured 15 Dec 2026, OPTIMISED engine, review pass 1)
 
 | Run | Result |
 |---|---|
 | Silence and onsets in the tests | thresholds, so an engine with a physical idle floor passes: silent = peak at or below -90 dBFS, onset = first sample above -60 dBFS (within 1 ms of the note); bypass after its fade stays EXACT zero; the bit-identity checks (block size, L = R, shell = direct engine) stay exact and assume a deterministic engine |
 | `rm_shell_tests` (no JUCE): table round trips and texts, defaults (OS 1x/1x), session/preset subsets, ROM = the lead's table, matrix rule, MIDI map, note names, session and preset text (round trip, damaged / foreign), menu order and navigation, STOCK distinctness, the DRAG MIDI file parsed back | **895 checks, 0 failed** |
-| `rm_wrapper_tests` (real processor and editor, xvfb): identity, buses and layouts; 22 parameters; SYNC steps on the 16th grid to the sample at block sizes 512, 509, 64, 2048 (BD of step 7 at sample 36000, step 9 at 48000); bit-identical output for 512- vs 509-sample blocks on all 10 channels; the shell's output = a directly driven engine's; zero allocations in `processBlock`; MIDI offsets (C1 at sample 100: the BD direct out is silent before it, onset above -60 dBFS within 1 ms; the stub's is at 101), rhythm select, SOLO, START/STOP, learn, velocity; matrix edit reaches the engine (BD at step 2 = sample 6000); bypass to exact silence, no click, counter running; the matrix rule (ROM click copies an unedited letter, shows USER when it holds edits) and RESET TO ROM with confirmation and UNDO, through the processor and through the panel; `processBlockBypassed`; state round trip and repeated recall; presets on disk; DRAG MIDI file; the editor's size, aspect, every control kind with its gestures, menus (open, extend the box, Escape, outside click, keyboard), typed entry, save from the floppy | **275 checks, 0 failed** with `--snapshots` (257 without) |
-| pluginval 1.0.4 (Tracktion's Linux release binary), `--validate-in-process`, on the built Linux `ROCK-MATE.vst3`, xvfb | **SUCCESS at strictness 8 and at strictness 10** (25 test groups each, exit 0). One earlier run (strictness 8, with JUCE's generic editor in place of the panel) printed SUCCESS and then crashed in pluginval's own Linux run loop at exit (backtrace inside the pluginval binary, after the plugin was unloaded); it did not recur with the panel. |
+| `rm_wrapper_tests` (real processor and editor, xvfb): identity, buses and layouts; 22 parameters; SYNC steps on the 16th grid to the sample at block sizes 512, 509, 64, 2048 (BD of step 7 at sample 36000, step 9 at 48000); bit-identical output for 512- vs 509-sample blocks on all 10 channels; the shell's output = a directly driven engine's; zero allocations in `processBlock`; MIDI offsets (C1 at sample 100: the BD direct out is silent before it, onset above -60 dBFS within 1 ms), rhythm select, SOLO, START/STOP as `kEvStart`/`kEvStop` at the note's sample (a STOP after a hit in the same block keeps the hit; a STOP 5 samples before it silences it; a START at an odd offset fires on that sample; blocks of 77, 509, 512, 1031; the panel's START/STOP at the block start), learn, velocity; SYNC at 44.1, 88.2, 96, 176.4 and 192 kHz (BD of step 7 at 0.75 s, no allocations); matrix edit reaches the engine (BD at step 2 = sample 6000); bypass to exact silence, no click, counter running; the matrix rule (ROM click copies an unedited letter, shows USER when it holds edits) and RESET TO ROM with confirmation and UNDO, through the processor and through the panel; `processBlockBypassed`; state round trip and repeated recall; presets on disk; DRAG MIDI file; the editor's size, aspect, every control kind with its gestures, menus (open, extend the box, Escape, outside click, keyboard), typed entry, save from the floppy | **310 checks, 0 failed** with `--snapshots` (292 without) |
+| pluginval 1.0.4 (Tracktion's Linux release binary), `--validate-in-process`, strictness 10, xvfb, on the Release `ROCK-MATE.vst3` | **SUCCESS** (25 test groups, exit 0); `tools/pluginval_loop.sh` (under gdb): **50 / 50 passed** with the GUI tests |
+| ASan + UBSan build (GCC 13, `-fsanitize=address,undefined -fno-sanitize-recover=undefined`, `../build-asan`) | `rm_wrapper_tests` 292 checks, 0 failed, no ASan / UBSan / LeakSanitizer report; `--stress 40` (80 editors) clean; Release `--stress 150` clean. pluginval strictness 10 on the ASan bundle (libasan preloaded, under gdb): GUI tests on **48 / 50 passed, 2 crashed**; `--skip-gui-tests` **50 / 50 passed**, no ASan / UBSan report in any of the 100 runs |
+| The exit crash (2 of 50 above; 1 of 24 in the lead's runs) | **pluginval's own (its JUCE 8.0.8 VST3 host), Linux only.** gdb, both crashes: SIGSEGV on pluginval's message thread in `juce::RunLoop::Impl::registerEventHandler`'s fd lambda (`unordered_map::operator[]`), called from `InternalRunLoop::dispatchPendingEvents`, while the test thread is in or just past `deletePluginAsync` after the last test. pluginval rebuilt from its source with ASan (`../build-pluginval-asan`), 85 short runs: **3 x heap-use-after-free**, all identical: READ in that lambda of a `RunLoop::Impl` that was *freed in the same dispatch round* by pluginval's `AsyncDeleter` (`PluginTests.cpp:34`) -> `~VST3PluginInstance` -> `~DLLHandle` (the module's factory released, `ExitModule`, `dlclose`) -> the last `VST3HostContext::release()`. `dispatchPendingEvents` copies the due fd callbacks before calling them; the host's lambda captures a raw `this`, so when the module unloads in one callback, the next copied callback (one of the plug-in's fds that was readable) reads the dead host object. No plug-in code is on the faulting stack, and no plug-in-side ASan / UBSan report in any run. macOS hosts (Live) never use the Linux `IRunLoop`. Logs: `/home/claude/pvloop-B-asan-gui/run_15.txt`, `run_26.txt`, `/home/claude/pvloop-E-asanhost-s1/hit_*.txt` |
 | Snapshots `docs/snapshots/*_100.png`, `*_200.png` | panel default (playing, step 7), SOLO held, USER D edited, USER edits shown after a ROM click (notice + RESET D TO ROM), F (triplets, 12 columns), preset menu open, OS menu open, bypassed, inside view |
 | Comparison with the mockups | `tools/compare_snapshots.py`: the panel default against Chrome's render of `Faceplate.dc.html` at the same step: 1.05 % of pixels differ by more than 40/255, all at anti-aliased edges, the knob values the two defaults set differently, and the CLOCK segment (state difference) |
 
 Not tested here: macOS (CoreGraphics text, HiDPI, the window), Ableton Live (scan, buses, DRAG MIDI drop, automation),
-the arm64 slice, sound (the stub).
+the arm64 slice, listening.
 
 ## 12. Building (Linux team machine)
 
@@ -208,32 +238,45 @@ xvfb-run -a pluginval --strictness-level 8 --validate-in-process --validate ../b
 tools/check_route.sh                       # bash -n / sh -n / shellcheck / actionlint / YAML / executable bits in git
 python3 -I tools/render_mockup.py <ux/canvas/project> <Archivo[wdth,wght].ttf> resources/fonts/IBMPlexMono-Regular.ttf <out>
 python3 -I tools/compare_snapshots.py docs/snapshots <out>
+xvfb-run -a ../build-rm/rm_wrapper_tests_artefacts/Release/rm_wrapper_tests --stress 150       # lifetime stress loop
+tools/pluginval_loop.sh <pluginval> <ROCK-MATE.vst3> 10 50 <out dir> [--skip-gui-tests]          # crash evidence
+clang++ -std=c++17 -O2 -ffp-contract=off -Iengine -Idsp -Iplugin tools/measure_presets.cpp dsp/*.cpp engine/RmParams.cpp \
+  plugin/ParamSpec.cpp plugin/Patterns.cpp plugin/MidiMap.cpp plugin/StateCodec.cpp plugin/PresetModel.cpp -o /tmp/measure_presets
 ```
+ASan + UBSan (clang here has no sanitizer runtime; GCC does): `CC=gcc CXX=g++ CXXFLAGS="-fsanitize=address,undefined
+-fno-omit-frame-pointer -fno-sanitize-recover=undefined -g <the three defines>" LDFLAGS=-fsanitize=address,undefined
+cmake ... -DCMAKE_BUILD_TYPE=RelWithDebInfo -DRM_LTO=OFF`; build with `ASAN_OPTIONS=detect_leaks=0` (juceaide runs). A
+non-ASan host needs `LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libasan.so.8` and `ASAN_OPTIONS=verify_asan_link_order=0`
+(`PV_PRELOAD=` for the loop script). Without a window manager, Xvfb answers some of JUCE's window-property requests with
+BadAtom; a host ignores them, so `--stress` installs a logging handler as a host does.
 The machine has no XRandR/Xinerama/Xcursor/ALSA headers; the defines go in CXXFLAGS for the first configure (JUCE's
 juceaide). Build trees stay outside the repository or under `build*/` (ignored).
 
-## 13. Contract change requests (for the lead)
+## 13. Contract change requests
 
-1. **Start/stop at a sample.** RUN is a parameter (block-rate); a MIDI START/STOP note is sample-accurate only for the
-   restart (`kEvRestart`). Proposal: `kEvStart` / `kEvStop` events (the shell already knows the offset), or define that
-   `kEvRestart` in a block where RUN turned on means "silent until this offset" (what the stub does).
-2. **`setUnitSeed` thread rule.** It is "not real-time"; the shell must call it while audio may be running (NEW UNIT, a
-   USER preset). The shell calls it from the audio thread at the next block start, which is safe only if it does not
-   allocate. Proposal: make it real-time safe, or add `stageUnitSeed` like `stageUserPatterns`.
-3. **TEMPO text depends on state.** `plainToText(kTempo)` cannot know TEQK, the supply or the unit, so the host's TEMPO
-   text is the nominal law; the panel shows `DisplaySnapshot.freeBpm` instead. Proposal: document that the host text is
-   nominal (9 V, TEQK mid), or add an engine-side text function with state.
-4. **Parameter ids are frozen.** The reference engine's `RmParams.cpp` must keep the stub's ids (above) or tell the shell
-   before 0.1.0 ships; sessions and automation bind to them.
-5. **Display**: a `phase` (0..1 within the current step) would let the CLOCK lamp show the real clock half-period instead
-   of the counter's ÷2 stage; optional.
-6. **Accents**: the ROM accents are drawn from the rule in the transcription (the backbeat voice); if they ever become
-   data (`Pattern.level`), the staff can read them directly.
+Rev. 4 answered 1 (sample-accurate start/stop: `kEvStart` / `kEvStop`, used), 2 (`setUnitSeed` real-time safe), 4 (ids
+frozen) and 5 (`stepPhase`, not yet used by the panel: the CLOCK lamp still shows the counter's ÷2 stage). Open:
+3. The host's TEMPO text is the nominal law (9 V, TEQK mid, unit 0); the panel shows `freeBpm`. Fine as documented.
+6. Accents are drawn from the transcription's rule (the backbeat voice); if they become data (`Pattern.level`), the staff
+   can read them directly.
 
-## 14. Open risks
+## 14. Open risks, and reliability risks for Live on macOS 12 Intel (listed, not acted on)
 
-- The stub's sound is meaningless; the STOCK presets' values were chosen on the stub's laws.
-- Live's handling of default-off aux buses and of the DRAG MIDI drop is unverified (no DAW).
-- The panel has no beat lamp (PANEL V2 has none); the selected stave's playhead and the matrix column carry the beat.
-- macOS-only paths (CoreGraphics text metrics, the resizer in Live's window, HiDPI) are first exercised by the workflow's
-  snapshots; review `logs/snapshots/` from the first run (MN04).
+- **Buses in Live**: default-off direct outs are expected to be enabled by Live when routed; unverified (no DAW here).
+- **DRAG MIDI into Live**: `performExternalDragDropOfFiles` from a plug-in window; unverified.
+- **Engine re-prepare on a larger block**: `prepareToPlay` re-prepares the engine (counter and voices reset) when the
+  host's block grows beyond the prepared size (Live changing its buffer size mid-session); the sound restarts once.
+- **MIDI-driven RHYTHM / RUN changes** are reported to the host without a gesture; whether Live records them as
+  automation while arming is unverified.
+- **Keyboard in Live**: Live may take keystrokes (computer MIDI keyboard, Space = transport) unless the plug-in window has
+  focus; typed entry and preset naming depend on that.
+- **Editor cost on the user's Intel MacBook Pro (Iris Plus)**: the 60 Hz poll repaints only what changed, but nobody has
+  measured CoreGraphics time at 1140 px on Retina; check Live's CPU meter with the editor open.
+- **Infinite tail**: hosts keep processing ROCK-MATE while it is silent (needed for FREE); CPU is spent even when idle.
+- **Gatekeeper**: the package is unsigned (right-click > Open on macOS 12); the bundle is ad hoc signed (loads on Intel
+  without a Developer ID).
+- **Live's VST3 folder setting**: Live must have "Use VST3 Plug-In System Folders" on (its default) to scan
+  `/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE`.
+- **pluginval's Linux exit crash**: see section 11 (evidence that it is pluginval's own run loop, not the plug-in).
+- macOS-only paths (CoreGraphics text metrics, the resizer in Live's window, HiDPI) are exercised only by the workflow's
+  snapshots; review `logs/snapshots/` (MN04).

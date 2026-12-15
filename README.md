@@ -5,10 +5,10 @@ Rockmate): its six rhythms as printed on its own faceplate and its SOLO, its voi
 through the machine's shared output stage, per-voice direct outs, MIDI in per drum, host sync or its own free-running
 clock. JUCE 8.0.8, C++17, macOS Universal (Apple silicon + Intel, macOS 11.0+).
 
-**Status, 15 December 2026: in development. No installer for the user yet.** The tree holds the shell, the panel and the
-release route built against a STUB engine (trivial blips, `engine/ENGINE_SOURCE.txt` "kind: STUB"); a package built from
-it is named `..._STUB_ENGINE_ROUTE_TEST.pkg` and is not for the user. The instrument's engine is dropped in with
-`scripts/assemble_from_workspace.sh`.
+**Status, 15 December 2026: in review. No installer for the user yet.** The tree holds the shell, the panel, the
+release route and the OPTIMISED engine (`engine/ENGINE_SOURCE.txt` "kind: OPTIMISED"); a package built from it is named
+`..._PREVIEW.pkg` and goes to the user only when the lead releases it. Engines are swapped with
+`scripts/assemble_from_workspace.sh` (the stub stays in `engine-stub/`).
 
 ## The installer
 

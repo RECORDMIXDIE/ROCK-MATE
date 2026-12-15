@@ -8,19 +8,23 @@ namespace shell {
 
 namespace {
 //                                rhythm tempo vol   GAIN NOISE BDVOL BDLEN BDPIT HHVOL TEQK  sup  bat dir vel
+// Values checked against the OPTIMISED engine through its API (tools/measure_presets.cpp, 15 Dec 2026; numbers in
+// docs/SHELL_NOTES.md section 8): each preset does what its name says on that engine. TEMPO values are multiples of
+// 100/1024 % (exact as the host's float), chosen on the even law (TEMPO 0 = 68, 100 = 236 BPM clock at TEQK mid).
+//                                rhythm  tempo        vol   GAIN NOISE BDVOL BDLEN BDPIT HHVOL TEQK  sup  bat dir vel
 const StockPreset kStock[] = {
-    { "Fresh Battery",            3, 47.0, 72.0, { 50, 50, 50, 50, 50, 50, 50 }, 1, 100.0, 0, 0,
-      "D ROCK BEAT on a new 9 V battery (BATTERY, charge 100 %)." },
-    { "Tired Battery",            5, 30.0, 72.0, { 50, 50, 50, 50, 50, 50, 50 }, 1, 18.0, 0, 0,
-      "F SLOW BALLAD on a nearly flat battery (charge 18 %): the rail sags, the clock slows." },
-    { "Low Bass Drum",            1, 42.0, 72.0, { 50, 50, 62, 70, 22, 50, 50 }, 0, 85.0, 0, 0,
-      "B DOWN BEAT with BD PIT down (22 %), BD LEN longer (70 %), BD VOL up (62 %)." },
-    { "Short Bass Drum",          2, 55.0, 72.0, { 50, 50, 50, 18, 68, 50, 50 }, 0, 85.0, 0, 0,
-      "C JAZZ ROCK with a short, higher bass drum (BD LEN 18 %, BD PIT 68 %)." },
-    { "More Noise",               4, 50.0, 70.0, { 66, 74, 50, 50, 50, 70, 50 }, 0, 85.0, 0, 0,
-      "E FOUR BEAT with the noise source and its amplifier up (NOISE 74 %, GAIN 66 %) and HH VOL 70 %." },
-    { "Direct Outs via Amp",      0, 45.0, 72.0, { 50, 50, 50, 50, 50, 50, 50 }, 0, 85.0, 1, 1,
-      "A SWING TROT; DIRECT OUTS VIA OUTPUT STAGE and MIDI VELOCITY on, for multitrack recording." },
+    { "Fresh Battery",            3, 45.703125,   75.0, { 50, 50, 50, 50, 50, 50, 50 }, 1, 100.0, 0, 0,
+      "D ROCK BEAT at 120 BPM on a new 9 V battery (SUPPLY BATTERY, charge 100 %: about 8.8 V)." },
+    { "Tired Battery",            5, 0.0,         75.0, { 50, 50, 50, 50, 50, 50, 50 }, 1, 25.0, 0, 0,
+      "F SLOW BALLAD at the slowest clock on a run-down battery (charge 25 %: about 6.5 V): quieter, a shorter bass drum, a weaker snare." },
+    { "Low Bass Drum",            1, 31.0546875,  75.0, { 50, 50, 60, 75, 0, 50, 50 }, 0, 85.0, 0, 0,
+      "B DOWN BEAT at 100 BPM; BD PIT fully down, BD LEN 75 %, BD VOL 60 %: a lower, longer, louder bass drum." },
+    { "Short Bass Drum",          2, 53.3203125,  75.0, { 50, 50, 55, 5, 60, 50, 50 }, 0, 85.0, 0, 0,
+      "C JAZZ ROCK at 132 BPM; BD LEN 5 %, BD PIT 60 %: a short, slightly higher bass drum." },
+    { "More Noise",               4, 58.10546875, 75.0, { 85, 100, 50, 50, 50, 60, 50 }, 0, 85.0, 0, 0,
+      "E FOUR BEAT at 140 BPM; NOISE 100 %, GAIN 85 %, HH VOL 60 %: a louder hi-hat (about +4 dB) and a slightly louder snare." },
+    { "Direct Outs via Amp",      0, 40.13671875, 75.0, { 50, 50, 50, 50, 50, 50, 50 }, 0, 85.0, 1, 1,
+      "A SWING TROT at 112 BPM; DIRECT OUTS VIA OUTPUT STAGE and MIDI VELOCITY on, for multitrack recording." },
 };
 constexpr int kNumStock = int(sizeof(kStock) / sizeof(kStock[0]));
 

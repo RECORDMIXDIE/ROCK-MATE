@@ -140,7 +140,7 @@ void RockMateProcessor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuff
     UiCommand cmd;
     while (uiQueue.pop(cmd)) {
         if (cmd.type == UiCommand::pad) add(0, kEvTrigger, cmd.voice, cmd.value);
-        else add(0, kEvRestart, 0, 0.f);
+        else add(0, cmd.type == UiCommand::start ? kEvStart : kEvStop, 0, 0.f);   // the panel's START / STOP: block start
     }
     for (const auto meta : midi) {
         const auto msg = meta.getMessage();
@@ -173,7 +173,7 @@ void RockMateProcessor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuff
                     const bool wasRunning = params[size_t(kRun)]->on();
                     params[size_t(kRun)]->setFromAudioThread(wasRunning ? 0.f : 1.f);
                     hostNeedsRun.store(true);
-                    if (! wasRunning) add(off, kEvRestart, 0, 0.f);
+                    add(off, wasRunning ? kEvStop : kEvStart, 0, 0.f);      // rev. 4: at the note's own sample
                     break;
                 }
                 case NoteRole::none: break;
@@ -305,8 +305,9 @@ bool RockMateProcessor::applyTypedText(int id, const juce::String& text)
 void RockMateProcessor::toggleRun()
 {
     const bool running = getIndex(kRun) == 1;
+    // the event first, then the parameter: whichever block sees the parameter flip has already been handed the event
+    uiQueue.push(UiCommand { running ? UiCommand::stop : UiCommand::start, 0, 0.f });
     setPlainAsGesture(kRun, running ? 0.0 : 1.0);
-    if (! running) uiQueue.push(UiCommand { UiCommand::restart, 0, 0.f });
 }
 
 void RockMateProcessor::setSoloHeld(bool held)

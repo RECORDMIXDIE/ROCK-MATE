@@ -88,7 +88,10 @@ public:
     bool isBypassed() const noexcept { return param(kBypass).on(); }
     void setBypassed(bool b) { setPlainAsGesture(kBypass, b ? 1.0 : 0.0); }
 
-    // The transport of the machine. START/STOP toggles RUN; a start in FREE also restarts the pattern from step 1 (S19).
+    // The transport of the machine. START/STOP toggles RUN. The panel's press takes effect at the START of the next
+    // block (kEvStart: the counter to step 1 there; kEvStop: halts there); a MIDI START/STOP note takes effect at its own
+    // sample (contract rev. 4). The event is queued BEFORE the parameter changes, so the engine never sees the parameter
+    // flip without its event.
     void toggleRun();
     void setSoloHeld(bool held);                            // the panel's SOLO button: the SOLO parameter, momentary
     bool soloHeld() const noexcept { return getIndex(kSolo) == 1 || midiSolo.load(); }   // any thread: panel OR MIDI note
@@ -181,7 +184,7 @@ private:
     std::atomic<std::uint32_t> appliedSeed { 0 };
     std::atomic<int> latencyNow { 0 };
 
-    struct UiCommand { enum Type : std::uint8_t { pad, restart } type = pad; std::uint8_t voice = 0; float value = 1.f; };
+    struct UiCommand { enum Type : std::uint8_t { pad, start, stop } type = pad; std::uint8_t voice = 0; float value = 1.f; };
     SpscQueue<UiCommand, 256> uiQueue;
 
     std::atomic<bool> prepared { false }, engineRan { false };
