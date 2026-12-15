@@ -1,0 +1,2 @@
+No package is published for this commit: the build job ended with result 'failure'.
+A package is published only when every required check passed. The logs in logs/ say what failed.

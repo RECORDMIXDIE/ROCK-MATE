@@ -1,0 +1,36 @@
+make_installer: WARNING: engine STUB / editor FULL bundle: ROUTE TEST ONLY, NOT FOR THE USER
+== stage
+== version 0.1.0
+== ad hoc signature (no Developer ID, no notarisation)
+/var/folders/kv/x00mssp103lc4kl5y1j8gn_h0000gn/T/tmp.J8ikVM3JE3/root/ROCK-MATE.vst3: replacing existing signature
+/var/folders/kv/x00mssp103lc4kl5y1j8gn_h0000gn/T/tmp.J8ikVM3JE3/root/ROCK-MATE.vst3: valid on disk
+/var/folders/kv/x00mssp103lc4kl5y1j8gn_h0000gn/T/tmp.J8ikVM3JE3/root/ROCK-MATE.vst3: satisfies its Designated Requirement
+== component plist
+/var/folders/kv/x00mssp103lc4kl5y1j8gn_h0000gn/T/tmp.J8ikVM3JE3/component.plist: OK
+== pkgbuild
+pkgbuild: Reading components from /var/folders/kv/x00mssp103lc4kl5y1j8gn_h0000gn/T/tmp.J8ikVM3JE3/component.plist
+pkgbuild: Adding component at ROCK-MATE.vst3
+pkgbuild: Adding top-level preinstall script
+pkgbuild: Adding top-level postinstall script
+pkgbuild: Wrote package to dist/RECORDMIXDIE_ROCK-MATE_0.1.0_macOS_Universal_STUB_ENGINE_ROUTE_TEST.pkg
+== check the package
+<?xml version="1.0" encoding="utf-8"?>
+<pkg-info overwrite-permissions="true" relocatable="false" identifier="com.recordmixdie.rockmate.vst3.pkg" postinstall-action="none" version="0.1.0" format-version="2" generator-version="InstallCmds-860.14 (24H241)" install-location="/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE" auth="root">
+    <payload numberOfFiles="16" installKBytes="9153"/>
+    <bundle path="./ROCK-MATE.vst3" id="com.recordmixdie.rockmate" CFBundleShortVersionString="0.1.0" CFBundleVersion="0.1.0"/>
+    <bundle-version/>
+    <upgrade-bundle>
+        <bundle id="com.recordmixdie.rockmate"/>
+    </upgrade-bundle>
+    <update-bundle/>
+    <atomic-update-bundle/>
+    <strict-identifier>
+        <bundle id="com.recordmixdie.rockmate"/>
+    </strict-identifier>
+    <relocate/>
+    <scripts>
+        <preinstall file="./preinstall" timeout="600"/>
+        <postinstall file="./postinstall" timeout="600"/>
+    </scripts>
+</pkg-info>== done: dist/RECORDMIXDIE_ROCK-MATE_0.1.0_macOS_Universal_STUB_ENGINE_ROUTE_TEST.pkg
+-rw-r--r--  1 runner  staff  3773953 Dec 15 09:15 dist/RECORDMIXDIE_ROCK-MATE_0.1.0_macOS_Universal_STUB_ENGINE_ROUTE_TEST.pkg
