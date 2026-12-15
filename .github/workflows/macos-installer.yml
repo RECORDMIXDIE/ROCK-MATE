@@ -237,8 +237,8 @@ jobs:
             echo "== package";                 ls -l "$pkg"
             echo "== sha256";                  shasum -a 256 "$pkg"
             echo "== lipo -archs";             lipo -archs "$binary"
-            echo "== minimum OS (otool -l)";   otool -l "$binary" | grep -E -A4 "LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX" | grep -E "cmd|minos|version|platform"
-            echo "== linked libraries";        otool -L "$binary"
+            echo "== minimum OS (otool -l)";   otool -arch all -l "$binary" | grep -E -A4 "LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX" | grep -E "cmd|minos|version|platform"
+            echo "== linked libraries";        otool -arch all -L "$binary"
             echo "== exported VST3 entry points (x86_64)"; nm -gU -arch x86_64 "$binary" | grep -E "GetPluginFactory|bundleEntry|bundleExit"
             echo "== exported VST3 entry points (arm64)";  nm -gU -arch arm64 "$binary" | grep -E "GetPluginFactory|bundleEntry|bundleExit"
             echo "== Info.plist";              plutil -p "$bundle/Contents/Info.plist"
@@ -265,8 +265,8 @@ jobs:
               nm -gU -arch "$a" "$binary" | grep -q " $sym\$" || note "$a: $sym not exported"
             done
           done
-          test "$(otool -l "$binary" | grep -c -E "^ *minos 11\.0$")" = "2" || note "expected two slices with minos 11.0"
-          if otool -L "$binary" | grep -E '^[[:space:]]' | grep -v -E '^[[:space:]]+(/System/Library/|/usr/lib/)' | grep -q .; then
+          test "$(otool -arch all -l "$binary" | grep -c -E "^ *minos 11\.0$")" = "2" || note "expected two slices with minos 11.0"
+          if otool -arch all -L "$binary" | grep -E '^[[:space:]]' | grep -v -E '^[[:space:]]+(/System/Library/|/usr/lib/)' | grep -q .; then
             note "the binary links a non-system library"
           fi
           [ "$(plutil -extract CFBundleExecutable raw "$bundle/Contents/Info.plist")" = "$BINARY_NAME" ] || note "CFBundleExecutable is not $BINARY_NAME"
