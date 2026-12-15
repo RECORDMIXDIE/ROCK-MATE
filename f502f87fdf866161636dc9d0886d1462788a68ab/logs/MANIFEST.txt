@@ -1,0 +1,21 @@
+product: ROCK-MATE 0.1.0 (RECORDMIXDIE), VST3 instrument (Instrument|Drum)
+ROUTE TEST, NOT FOR THE USER: engine STUB.
+source commit: f502f87fdf866161636dc9d0886d1462788a68ab
+source ref: refs/heads/main
+run: https://github.com/RECORDMIXDIE/ROCK-MATE/actions/runs/49542666151 (attempt 1)
+engine: STUB   editor: FULL
+package: RECORDMIXDIE_ROCK-MATE_0.1.0_macOS_Universal_STUB_ENGINE_ROUTE_TEST.pkg
+sha256: 4953e418ea5a0184a327ef55c4859548b053081670fef80eee7597ac34391deb
+job status at the end of the build job: success
+package for publishing: yes (every required check passed)
+tests (x86_64 native): rm_shell_tests: 895 checks, 0 failed (PASS)
+tests (x86_64 native): rm_wrapper_tests: 275 checks, 0 failed (PASS)
+pluginval download: https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip
+pluginval_macOS.zip sha256: 3c4c533bda0c5059eea3ddaea752d757ee2025041f0f47e6bcb0e87f6082b29f
+pluginval: pluginval - 1.0.4 (x86_64 arm64)
+pluginval: RAN, PASSED (strictness 8, x86_64 native)
+install check: RAN, PASSED
+install evidence: logs/INSTALL_EVIDENCE_STUB_ENGINE_NOT_FOR_USER.txt
+slices: x86_64 executed (tests, pluginval, load of the installed copy); arm64 compiled and inspected only (Intel runner)
+signing: ad hoc only; no Developer ID; not notarised (master BR05); no repository secret is used
+qualification: GitHub runner macos-15-intel only; not loaded in any DAW; not on macOS 12; not on Apple silicon

@@ -1,4 +1,4 @@
-0a615174a740e856494f41ff5d5cab2bd1221020
+f502f87fdf866161636dc9d0886d1462788a68ab
 build: success
 package: dist/RECORDMIXDIE_ROCK-MATE_0.1.0_macOS_Universal_STUB_ENGINE_ROUTE_TEST.pkg
-run: https://github.com/RECORDMIXDIE/ROCK-MATE/actions/runs/49537024738
+run: https://github.com/RECORDMIXDIE/ROCK-MATE/actions/runs/49542666151
