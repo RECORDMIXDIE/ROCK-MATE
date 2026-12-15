@@ -15,3 +15,8 @@ jobs:
       - run: |
           sw_vers; uname -m; xcodebuild -version; cmake --version
           /usr/bin/arch -x86_64 /usr/bin/true && echo "Rosetta: x86_64 runs" || echo "Rosetta: not available"
+  probe-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: uname -a
