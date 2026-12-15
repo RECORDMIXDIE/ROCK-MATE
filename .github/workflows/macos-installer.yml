@@ -1,0 +1,465 @@
+name: macOS installer
+
+# ROCK-MATE (RECORDMIXDIE), VST3 instrument (Instrument|Drum). Adapted from the JIVA route (which never ran) to the
+# runner that does start for this repository: macos-15-intel (real Intel hardware, the artist's architecture).
+#
+# Builds "ROCK-MATE.vst3" as a Universal binary (Apple silicon + Intel, macOS 11.0+; Xcode's clang compiles the arm64
+# slice on the Intel host), runs the headless tests and pluginval NATIVELY on x86_64, packages an installer, inspects it,
+# INSTALLS it on the runner and verifies the installed bundle (place, vendor-folder spelling, stray copies removed, owner
+# root:wheel, permissions, no quarantine, signature, both slices present, VST3 entry points exported in both, category
+# Instrument|Drum, vendor RECORDMIXDIE, name ROCK-MATE, the x86_64 slice loaded, pluginval on the installed copy),
+# uploads the logs (always) and the package (ONLY when every required check passed), and publishes them to the branch
+# `installers` in a folder named after the source commit:
+#   git fetch origin installers && git show origin/installers:latest/main.txt
+#   git checkout origin/installers -- <commit sha>/
+#
+# THE ARM64 SLICE IS COMPILED AND INSPECTED (lipo, otool, nm, codesign), NOT EXECUTED: the runner is Intel. Nothing here
+# runs on Apple silicon, on macOS 12, or in a DAW. The result is ad hoc signed, not notarised (master BR05).
+#
+# Engine: engine/ENGINE_SOURCE.txt (scripts/assemble_from_workspace.sh) says which engine dsp/ holds; the package is
+# named after it:  RECORDMIXDIE_ROCK-MATE_<version>_macOS_Universal_<PREVIEW | REFERENCE_ENGINE_ROUTE_TEST |
+# STUB_ENGINE_ROUTE_TEST>.pkg. A ..._ROUTE_TEST package is NOT FOR THE USER. Every path below is quoted.
+
+on:
+  push:
+    branches-ignore: ["installers"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JUCE_TAG: "8.0.8"
+  BUILD_DIR: build
+  TEST_BUILD_DIR: build-tests-native
+  LOG_DIR: logs
+  BUNDLE_NAME: "ROCK-MATE.vst3"
+  BINARY_NAME: "ROCK-MATE"
+  BUNDLE_ID: "com.recordmixdie.rockmate"
+  ARTEFACTS: "build/RockMate_artefacts/Release/VST3"
+  # pluginval pinned to one release. PLUGINVAL_SHA256, when set, must equal the download's SHA-256 (recorded in every run).
+  PLUGINVAL_TAG: "v1.0.4"
+  PLUGINVAL_SHA256: ""
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 150
+    steps:
+      - name: Check out ROCK-MATE
+        uses: actions/checkout@v4
+
+      - name: Check out JUCE ${{ env.JUCE_TAG }} into vendor/JUCE
+        uses: actions/checkout@v4
+        with:
+          repository: juce-framework/JUCE
+          ref: ${{ env.JUCE_TAG }}
+          path: vendor/JUCE
+
+      - name: Record toolchain, check the engine record
+        run: |
+          set -euo pipefail
+          mkdir -p "$LOG_DIR"
+          {
+            echo "== sw_vers";             sw_vers
+            echo "== xcodebuild -version"; xcodebuild -version
+            echo "== cmake --version";     cmake --version
+            echo "== CPU";                 sysctl -n machdep.cpu.brand_string
+            echo "== uname -m";            uname -m
+            echo "== JUCE";                git -C vendor/JUCE describe --tags --always
+            echo "== commit";              git rev-parse HEAD
+            echo "== engine/ENGINE_SOURCE.txt"; cat engine/ENGINE_SOURCE.txt
+          } 2>&1 | tee "$LOG_DIR/toolchain.txt"
+          test "$(uname -m)" = "x86_64" || { echo "::error::expected an Intel (x86_64) runner, got $(uname -m)"; exit 1; }
+          # the record must describe the files that are actually here
+          sed -n '/^sha256:/,$p' engine/ENGINE_SOURCE.txt | tail -n +2 > "$LOG_DIR/engine-recorded.sha256"
+          shasum -a 256 -c "$LOG_DIR/engine-recorded.sha256" 2>&1 | tee -a "$LOG_DIR/toolchain.txt"
+          test "$(find dsp engine -maxdepth 1 -type f ! -name ENGINE_SOURCE.txt | wc -l | tr -d ' ')" = "$(grep -c . "$LOG_DIR/engine-recorded.sha256")"
+
+      - name: Read the version and the engine kind
+        id: version
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^project(ROCKMATE VERSION \([0-9][0-9.]*\).*/\1/p' CMakeLists.txt)"
+          test -n "$version"
+          kind="$(sed -n 's/^kind: *//p' engine/ENGINE_SOURCE.txt | head -n 1 | tr -d '[:space:]')"
+          case "$kind" in
+            OPTIMISED) suffix=PREVIEW; route=0; evidence=INSTALL_EVIDENCE.txt ;;
+            REFERENCE) suffix=REFERENCE_ENGINE_ROUTE_TEST; route=1; evidence=INSTALL_EVIDENCE_REFERENCE_ENGINE_NOT_FOR_USER.txt ;;
+            STUB) suffix=STUB_ENGINE_ROUTE_TEST; route=1; evidence=INSTALL_EVIDENCE_STUB_ENGINE_NOT_FOR_USER.txt ;;
+            *) echo "engine/ENGINE_SOURCE.txt has no 'kind: STUB|REFERENCE|OPTIMISED' line"; exit 1 ;;
+          esac
+          {
+            echo "version=$version"
+            echo "kind=$kind"
+            echo "route_test=$route"
+            echo "evidence=$evidence"
+            echo "pkg=RECORDMIXDIE_ROCK-MATE_${version}_macOS_Universal_${suffix}.pkg"
+          } >> "$GITHUB_OUTPUT"
+          echo "ROCK-MATE $version: engine $kind, package suffix $suffix" | tee -a "$LOG_DIR/toolchain.txt"
+          if [ "$route" = "1" ]; then
+            echo "ROUTE TEST: engine $kind. This package is NOT FOR THE USER." | tee -a "$LOG_DIR/toolchain.txt"
+          fi
+
+      - name: Configure (Release, Universal arm64 + x86_64, macOS 11.0)
+        run: |
+          set -euo pipefail
+          cmake -S . -B "$BUILD_DIR" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DRM_BUILD_TESTS=OFF 2>&1 | tee "$LOG_DIR/configure.txt"
+
+      - name: Build ROCK-MATE.vst3
+        run: |
+          set -euo pipefail
+          cmake --build "$BUILD_DIR" --config Release --target RockMate_VST3 --parallel 2>&1 | tee "$LOG_DIR/build.txt"
+          test -d "$ARTEFACTS/$BUNDLE_NAME"
+          test -f "$ARTEFACTS/$BUNDLE_NAME/Contents/MacOS/$BINARY_NAME"
+          # the engine's sources are compiled with floating-point contraction off (one compiler call builds both slices)
+          python3 - "$BUILD_DIR/compile_commands.json" <<'PY' 2>&1 | tee -a "$LOG_DIR/build.txt"
+          import json, sys, os
+          cmds = json.load(open(sys.argv[1]))
+          engine = [c for c in cmds if "/dsp/" in c["file"] or c["file"].endswith("/engine/RmParams.cpp")]
+          bad = [c["file"] for c in engine if "-ffp-contract=off" not in c.get("command", " ".join(c.get("arguments", [])))]
+          for c in engine:
+              print("engine source:", os.path.relpath(c["file"]), "-ffp-contract=off" if c["file"] not in bad else "MISSING -ffp-contract=off")
+          sys.exit(1 if bad or not engine else 0)
+          PY
+
+      - name: Build the headless tests (x86_64, native)
+        run: |
+          set -euo pipefail
+          cmake -S . -B "$TEST_BUILD_DIR" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=x86_64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+            -DRM_LTO=OFF \
+            -DRM_BUILD_TESTS=ON 2>&1 | tee "$LOG_DIR/tests-configure.txt"
+          cmake --build "$TEST_BUILD_DIR" --config Release --target rm_shell_tests rm_wrapper_tests --parallel 2>&1 | tee "$LOG_DIR/tests-build.txt"
+
+      - name: Run the headless tests (x86_64, native) and paint the panel snapshots
+        run: |
+          set -euo pipefail
+          shell="$(find "$TEST_BUILD_DIR" -type f -name rm_shell_tests -perm +111 | head -n 1)"
+          wrapper="$(find "$TEST_BUILD_DIR" -type f -name rm_wrapper_tests -perm +111 | head -n 1)"
+          test -n "$shell" && test -n "$wrapper"
+          echo "== rm_shell_tests ($(lipo -archs "$shell"))";     "$shell" 2>&1 | tee "$LOG_DIR/tests-shell.txt"
+          echo "== rm_wrapper_tests ($(lipo -archs "$wrapper"))"; "$wrapper" --snapshots "$LOG_DIR/snapshots" 2>&1 | tee "$LOG_DIR/tests-wrapper.txt"
+
+      - name: Run pluginval (strictness 8) on the built bundle, natively
+        id: pluginval
+        # Always ends with status 0 so that packaging, inspection and the install check still run and collect evidence;
+        # "Required: pluginval ran and passed" fails the job (before any package is uploaded) unless it passed here.
+        run: |
+          set -uo pipefail
+          status_file="$LOG_DIR/pluginval-status.txt"
+          plugin="$PWD/$ARTEFACTS/$BUNDLE_NAME"
+          url="https://github.com/Tracktion/pluginval/releases/download/${PLUGINVAL_TAG}/pluginval_macOS.zip"
+          mkdir -p pluginval-download
+          pv=""
+          if curl -fsSL --retry 3 -o pluginval-download/pluginval_macOS.zip "$url"; then
+            sum="$(shasum -a 256 pluginval-download/pluginval_macOS.zip | cut -d' ' -f1)"
+            { echo "pluginval download: $url"; echo "pluginval_macOS.zip sha256: $sum"; } | tee "$LOG_DIR/pluginval-version.txt"
+            if [ -n "$PLUGINVAL_SHA256" ] && [ "$sum" != "$PLUGINVAL_SHA256" ]; then
+              echo "::error title=pluginval::the download's SHA-256 is not the pinned one"
+            elif ditto -x -k pluginval-download/pluginval_macOS.zip pluginval-download \
+                 && test -x pluginval-download/pluginval.app/Contents/MacOS/pluginval; then
+              pv="$PWD/pluginval-download/pluginval.app/Contents/MacOS/pluginval"
+            fi
+          fi
+          # the release binary must run on this Intel runner; if it has no x86_64 slice, build the same tag from source
+          if [ -n "$pv" ] && ! lipo -archs "$pv" 2>/dev/null | grep -qw x86_64; then
+            echo "pluginval ${PLUGINVAL_TAG} release has no x86_64 slice ($(lipo -archs "$pv")): building it from source" | tee -a "$LOG_DIR/pluginval-version.txt"
+            pv=""
+          fi
+          if [ -z "$pv" ]; then
+            if git clone --depth 1 --branch "$PLUGINVAL_TAG" --recurse-submodules --shallow-submodules https://github.com/Tracktion/pluginval pluginval-src > "$LOG_DIR/pluginval-source-build.txt" 2>&1 \
+               && cmake -S pluginval-src -B pluginval-build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64 >> "$LOG_DIR/pluginval-source-build.txt" 2>&1 \
+               && cmake --build pluginval-build --config Release --target pluginval --parallel >> "$LOG_DIR/pluginval-source-build.txt" 2>&1; then
+              pv="$(find "$PWD/pluginval-build" -type f -path '*pluginval.app/Contents/MacOS/pluginval' | head -n 1)"
+              mkdir -p pluginval-download/pluginval.app/Contents/MacOS
+              [ -n "$pv" ] && cp "$pv" pluginval-download/pluginval.app/Contents/MacOS/pluginval && pv="$PWD/pluginval-download/pluginval.app/Contents/MacOS/pluginval"
+              echo "pluginval built from source, tag $PLUGINVAL_TAG" | tee -a "$LOG_DIR/pluginval-version.txt"
+            else
+              tail -n 40 "$LOG_DIR/pluginval-source-build.txt"
+            fi
+          fi
+          if [ -z "$pv" ] || [ ! -x "$pv" ]; then
+            echo "::error title=pluginval::pluginval ${PLUGINVAL_TAG} could not be obtained for x86_64"
+            echo "pluginval: DID NOT RUN (no usable x86_64 pluginval). The plugin was not validated by pluginval in this run." | tee "$status_file"
+            echo "result=not-run" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "pluginval: $("$pv" --version 2>&1 | head -n 1) ($(lipo -archs "$pv"))" | tee -a "$LOG_DIR/pluginval-version.txt"
+          "$pv" --strictness-level 8 --validate-in-process --timeout-ms 300000 \
+            --output-dir "$LOG_DIR/pluginval" --validate "$plugin" 2>&1 | tee "$LOG_DIR/pluginval.txt"
+          code=${PIPESTATUS[0]}
+          if [ "$code" -eq 0 ]; then
+            echo "pluginval: RAN, PASSED (strictness 8, x86_64 native)" | tee "$status_file"
+            echo "result=passed" >> "$GITHUB_OUTPUT"
+          else
+            echo "pluginval: RAN, FAILED with exit code $code (strictness 8, x86_64 native)" | tee "$status_file"
+            echo "result=failed" >> "$GITHUB_OUTPUT"
+            echo "::error title=pluginval::pluginval failed (logs/pluginval.txt)"
+          fi
+          exit 0
+
+      - name: Package the installer
+        env:
+          PKG: ${{ steps.version.outputs.pkg }}
+          VERSION: ${{ steps.version.outputs.version }}
+          ROUTE_TEST: ${{ steps.version.outputs.route_test }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          if [ "$ROUTE_TEST" = "1" ]; then export RM_ROUTE_TEST=1; fi
+          scripts/make_installer_macos.sh "$ARTEFACTS/$BUNDLE_NAME" "dist/$PKG" "$VERSION" engine/ENGINE_SOURCE.txt 2>&1 | tee "$LOG_DIR/package.txt"
+          test -f "dist/$PKG"
+
+      - name: Inspect the bundle and the package (both slices)
+        env:
+          PKG: ${{ steps.version.outputs.pkg }}
+        run: |
+          set -uo pipefail
+          pkg="dist/$PKG"
+          work="$(mktemp -d)"
+          pkgutil --expand-full "$pkg" "$work/expanded"
+          bundle="$(find "$work/expanded" -type d -name "$BUNDLE_NAME" | head -n 1)"
+          binary="$bundle/Contents/MacOS/$BINARY_NAME"
+          fail=0
+          {
+            echo "== package";                 ls -l "$pkg"
+            echo "== sha256";                  shasum -a 256 "$pkg"
+            echo "== lipo -archs";             lipo -archs "$binary"
+            echo "== minimum OS (otool -l)";   otool -l "$binary" | grep -E -A4 "LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX" | grep -E "cmd|minos|version|platform"
+            echo "== linked libraries";        otool -L "$binary"
+            echo "== exported VST3 entry points (x86_64)"; nm -gU -arch x86_64 "$binary" | grep -E "GetPluginFactory|bundleEntry|bundleExit"
+            echo "== exported VST3 entry points (arm64)";  nm -gU -arch arm64 "$binary" | grep -E "GetPluginFactory|bundleEntry|bundleExit"
+            echo "== Info.plist";              plutil -p "$bundle/Contents/Info.plist"
+            echo "== PkgInfo";                 cat "$bundle/Contents/PkgInfo"; echo
+            echo "== Resources";               ls -la "$bundle/Contents/Resources"
+            echo "== ENGINE / EDITOR";         cat "$bundle/Contents/Resources/ENGINE.txt" "$bundle/Contents/Resources/EDITOR.txt"
+            echo "== ENGINE_SOURCE";           cat "$bundle/Contents/Resources/ENGINE_SOURCE.txt"
+            echo "== moduleinfo.json";         cat "$bundle/Contents/Resources/moduleinfo.json" 2>/dev/null || echo "(none)"
+            echo "== codesign -dv";            codesign -dv --verbose=4 "$bundle" 2>&1
+            echo "== codesign --verify";       codesign --verify --deep --strict --verbose=2 "$bundle" 2>&1 || true
+            echo "== pkgutil --payload-files"; pkgutil --payload-files "$pkg"
+            echo "== pkgutil --check-signature (expected: no signature)"; pkgutil --check-signature "$pkg" 2>&1 || true
+            echo "== PackageInfo";             cat "$work/expanded/PackageInfo"
+            echo "== preinstall";              cat "$work/expanded/Scripts/preinstall" 2>/dev/null || echo "(none)"
+            echo "== postinstall";             cat "$work/expanded/Scripts/postinstall" 2>/dev/null || echo "(none)"
+          } 2>&1 | tee "$LOG_DIR/inspect.txt"
+          note() { echo "$1" | tee -a "$LOG_DIR/inspect.txt"; fail=1; }
+          codesign --verify --deep --strict "$bundle" || note "codesign --verify failed"
+          for a in arm64 x86_64; do
+            lipo -archs "$binary" | grep -qw "$a" || note "$a slice missing"
+            codesign --verify --strict --architecture "$a" "$bundle" > /dev/null 2>&1 || note "$a: slice signature does not verify"
+            [ "$(otool -arch "$a" -hv "$binary" | awk 'END{print $5}')" = "BUNDLE" ] || note "$a: not an MH_BUNDLE"
+            for sym in _GetPluginFactory _bundleEntry _bundleExit; do
+              nm -gU -arch "$a" "$binary" | grep -q " $sym\$" || note "$a: $sym not exported"
+            done
+          done
+          test "$(otool -l "$binary" | grep -c -E "^ *minos 11\.0$")" = "2" || note "expected two slices with minos 11.0"
+          if otool -L "$binary" | grep -E '^[[:space:]]' | grep -v -E '^[[:space:]]+(/System/Library/|/usr/lib/)' | grep -q .; then
+            note "the binary links a non-system library"
+          fi
+          [ "$(plutil -extract CFBundleExecutable raw "$bundle/Contents/Info.plist")" = "$BINARY_NAME" ] || note "CFBundleExecutable is not $BINARY_NAME"
+          [ "$(plutil -extract CFBundleIdentifier raw "$bundle/Contents/Info.plist")" = "$BUNDLE_ID" ] || note "CFBundleIdentifier is wrong"
+          [ -f "$bundle/Contents/PkgInfo" ] || note "no PkgInfo"
+          [ -f "$bundle/Contents/Resources/moduleinfo.json" ] || note "no moduleinfo.json"
+          flat="$(tr -d ' \n\r\t' < "$bundle/Contents/Resources/moduleinfo.json")"
+          printf '%s' "$flat" | grep -q '"Category":"AudioModuleClass","Name":"ROCK-MATE","Vendor":"RECORDMIXDIE","Version":"[0-9.]*","SDKVersion":"[^"]*","SubCategories":\["Instrument","Drum"' \
+            || note "moduleinfo.json does not describe ROCK-MATE by RECORDMIXDIE as Instrument|Drum"
+          grep -q 'install-location="/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE"' "$work/expanded/PackageInfo" || note "install-location wrong"
+          grep -q 'identifier="com.recordmixdie.rockmate.vst3.pkg"' "$work/expanded/PackageInfo" || note "package identifier wrong"
+          if sed -n '/<relocate/,/<\/relocate>/p' "$work/expanded/PackageInfo" | grep -q "<bundle"; then note "the package is relocatable"; fi
+          pkgutil --payload-files "$pkg" | grep -qxF "./$BUNDLE_NAME/Contents/MacOS/$BINARY_NAME" || note "payload path wrong"
+          {
+            echo
+            echo "SLICES: x86_64 and arm64 compiled; both inspected here (lipo, otool, nm, codesign). Only x86_64 is EXECUTED in this workflow (Intel runner)."
+            echo "SIGNING STATUS: ad hoc signature only. No Developer ID signature, not notarised. No repository secret is used."
+            echo "QUALIFICATION: built, inspected, installed and checked on a GitHub macOS 15 Intel runner. Not loaded in any DAW by this workflow."
+            cat "$LOG_DIR/pluginval-status.txt" 2>/dev/null || true
+          } | tee -a "$LOG_DIR/inspect.txt"
+          exit $fail
+
+      - name: Install the package on the runner and verify the installed bundle
+        id: install
+        env:
+          PKG: ${{ steps.version.outputs.pkg }}
+          VERSION: ${{ steps.version.outputs.version }}
+          EVIDENCE: ${{ steps.version.outputs.evidence }}
+          ROUTE_TEST: ${{ steps.version.outputs.route_test }}
+          KIND: ${{ steps.version.outputs.kind }}
+        run: |
+          set -uo pipefail
+          helper="$(find "$BUILD_DIR" -type f -name juce_vst3_helper -perm +111 | head -n 1)"
+          pv="$PWD/pluginval-download/pluginval.app/Contents/MacOS/pluginval"
+          test -n "$helper" || { echo "juce_vst3_helper not found in the build tree"; exit 1; }
+          test -x "$pv" || echo "::error title=install check::pluginval is not there: the installed copy is checked without it and the check FAILS"
+          scripts/verify_install_macos.sh "dist/$PKG" "$VERSION" "$LOG_DIR/$EVIDENCE" "$PWD/$helper" "$pv"
+          code=$?
+          {
+            echo
+            echo "source commit: $GITHUB_SHA"
+            echo "run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID (attempt $GITHUB_RUN_ATTEMPT)"
+            if [ "$ROUTE_TEST" = "1" ]; then echo "ROUTE TEST: engine $KIND. NOT FOR THE USER."; fi
+          } | tee -a "$LOG_DIR/$EVIDENCE"
+          if [ $code -eq 0 ]; then echo "install check: RAN, PASSED" | tee "$LOG_DIR/install-status.txt"
+          else echo "install check: RAN, FAILED" | tee "$LOG_DIR/install-status.txt"; fi
+          exit $code
+
+      - name: "Required: pluginval ran and passed"
+        if: steps.pluginval.outputs.result != 'passed'
+        env:
+          PV_RESULT: ${{ steps.pluginval.outputs.result }}
+        run: |
+          cat "$LOG_DIR/pluginval-status.txt" 2>/dev/null || echo "pluginval: (no status: the step did not run)"
+          echo "::error title=pluginval::required check failed: pluginval result is '$PV_RESULT' (must be 'passed')"
+          exit 1
+
+      - name: Write the manifest
+        if: always()
+        env:
+          PKG: ${{ steps.version.outputs.pkg }}
+          VERSION: ${{ steps.version.outputs.version }}
+          KIND: ${{ steps.version.outputs.kind }}
+          EVIDENCE: ${{ steps.version.outputs.evidence }}
+          ROUTE_TEST: ${{ steps.version.outputs.route_test }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          mkdir -p "$LOG_DIR"
+          {
+            echo "product: ROCK-MATE $VERSION (RECORDMIXDIE), VST3 instrument (Instrument|Drum)"
+            if [ "$ROUTE_TEST" = "1" ]; then echo "ROUTE TEST, NOT FOR THE USER: engine $KIND."; fi
+            echo "source commit: $GITHUB_SHA"
+            echo "source ref: $GITHUB_REF"
+            echo "run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID (attempt $GITHUB_RUN_ATTEMPT)"
+            echo "engine: $KIND   editor: FULL"
+            echo "package: $PKG"
+            if [ -f "dist/$PKG" ]; then echo "sha256: $(shasum -a 256 "dist/$PKG" | cut -d' ' -f1)"; else echo "sha256: (no package)"; fi
+            echo "job status at the end of the build job: $JOB_STATUS"
+            if [ "$JOB_STATUS" = "success" ]; then echo "package for publishing: yes (every required check passed)"
+            else echo "package for publishing: NO (a required check failed or did not run; logs only)"; fi
+            echo "tests (x86_64 native): $(tail -n 1 "$LOG_DIR/tests-shell.txt" 2>/dev/null || echo "rm_shell_tests: (did not run)")"
+            echo "tests (x86_64 native): $(tail -n 1 "$LOG_DIR/tests-wrapper.txt" 2>/dev/null || echo "rm_wrapper_tests: (did not run)")"
+            cat "$LOG_DIR/pluginval-version.txt" 2>/dev/null || true
+            cat "$LOG_DIR/pluginval-status.txt" 2>/dev/null || echo "pluginval: (no status)"
+            cat "$LOG_DIR/install-status.txt" 2>/dev/null || echo "install check: (did not run)"
+            echo "install evidence: logs/$EVIDENCE"
+            echo "slices: x86_64 executed (tests, pluginval, load of the installed copy); arm64 compiled and inspected only (Intel runner)"
+            echo "signing: ad hoc only; no Developer ID; not notarised (master BR05); no repository secret is used"
+            echo "qualification: GitHub runner macos-15-intel only; not loaded in any DAW; not on macOS 12; not on Apple silicon"
+          } > "$LOG_DIR/MANIFEST.txt"
+          cat "$LOG_DIR/MANIFEST.txt"
+
+      - name: Upload the logs (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: RockMate-macOS-logs
+          if-no-files-found: warn
+          path: logs/
+
+      - name: Upload the package (only when every required check passed)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: RockMate-macOS-installer
+          if-no-files-found: error
+          path: dist/*.pkg
+
+  # Publishes to the branch `installers`, folder <source commit>/: the logs always, the package ONLY when the build job's
+  # result is `success`. Never force-pushes; on a rejected push it starts again from the new tip.
+  publish:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: Check out (for git credentials)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Download the build job's logs
+        id: logs
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: RockMate-macOS-logs
+          path: published/logs
+
+      - name: Download the package (only from a build job that passed every required check)
+        id: package
+        if: needs.build.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: RockMate-macOS-installer
+          path: published/dist
+
+      - name: Publish to the installers branch
+        if: steps.logs.outcome == 'success' || needs.build.result == 'success'
+        env:
+          BUILD_RESULT: ${{ needs.build.result }}
+          SOURCE_BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p published
+          if [ "$BUILD_RESULT" = "success" ]; then
+            package="$(find published/dist -maxdepth 1 -type f -name '*.pkg' 2>/dev/null | head -n 1 || true)"
+            test -n "$package" || { echo "::error::the build job passed but its package was not downloaded: nothing is published"; exit 1; }
+            package_line="package: dist/$(basename "$package")"
+            what="installer"
+          else
+            find published -type f -name '*.pkg' -delete
+            printf '%s\n' "No package is published for this commit: the build job ended with result '$BUILD_RESULT'." \
+              "A package is published only when every required check passed. The logs in logs/ say what failed." > published/NO_PACKAGE.txt
+            package_line="package: NONE (build $BUILD_RESULT; logs only)"
+            what="logs only, NO package"
+          fi
+          test -n "$(ls -A published 2>/dev/null)" || { echo "nothing to publish"; exit 0; }
+          folder="$GITHUB_SHA"
+          latest="latest/$(printf '%s' "$SOURCE_BRANCH" | tr -c 'A-Za-z0-9._-' '_').txt"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3 4 5 6 7 8; do
+            git worktree remove --force pub >/dev/null 2>&1 || rm -rf pub
+            git worktree prune
+            git branch -D installers-new >/dev/null 2>&1 || true
+            if git ls-remote --exit-code --heads origin installers >/dev/null 2>&1; then
+              git fetch --no-tags --depth 1 origin "+refs/heads/installers:refs/remotes/origin/installers"
+              git worktree add --detach pub refs/remotes/origin/installers
+            else
+              git worktree add --detach pub HEAD
+              ( cd pub
+                git checkout -q --orphan installers-new
+                git rm -r -q --cached . >/dev/null 2>&1 || true
+                find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+                printf '%s\n' "# ROCK-MATE installers (CI output, not source)" "" \
+                  "One folder per source commit: the logs (MANIFEST.txt, the install evidence, snapshots) and the package" \
+                  "ONLY when every required check of the build passed (otherwise NO_PACKAGE.txt). latest/<branch>.txt names the" \
+                  "folder of the newest build of that branch, its result and its package (or NONE)." \
+                  "Ad hoc signed, not notarised, not verified in a DAW by CI. A package named ..._ROUTE_TEST.pkg is NOT FOR THE USER." > README.md )
+            fi
+            rm -rf "pub/$folder"
+            mkdir -p "pub/$folder" "pub/latest"
+            cp -R published/. "pub/$folder/"
+            printf '%s\n' "$folder" "build: $BUILD_RESULT" "$package_line" "run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "pub/$latest"
+            ( cd pub
+              git add -A
+              git commit -q -m "ROCK-MATE $what for $GITHUB_SHA ($SOURCE_BRANCH, build $BUILD_RESULT, run $GITHUB_RUN_ID) [skip ci]" || true
+              git push origin HEAD:refs/heads/installers ) && { echo "published to installers:$folder/ ($what; attempt $attempt)"; ls -la "pub/$folder"; exit 0; }
+            echo "push rejected (attempt $attempt); starting again from the new tip"
+            sleep $(( attempt * 4 + RANDOM % 7 ))
+          done
+          echo "could not publish after 8 attempts" >&2
+          exit 1

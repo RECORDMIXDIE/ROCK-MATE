@@ -1,0 +1,9 @@
+kind: STUB
+note: the shell owner's ENGINE STUB (engine-stub/): the contract implemented at the interface level with
+note: deliberately trivial sine / noise blips. A package built from it is a ROUTE TEST of the build, test,
+note: packaging and install route and is NOT FOR THE USER.
+assembled from: /home/claude/rock-mate/engine-stub, /home/claude/rock-mate/engine-stub/RmParams.cpp, /home/claude/rockmate-work/EngineAPI.h
+sha256:
+5df9f1e189ca5f1011f87ba731754000e9d5420dd9122b0b8f8be87c0a291ebb  dsp/StubEngine.cpp
+6157fd119a219f8c0e4e213a0bef73e2316844127c3f2dc2722f0f6a7fc5b9ff  engine/EngineAPI.h
+4e11185b1e384a6535041ff43c45075c13db7b464ce4c260407d567ddb680d48  engine/RmParams.cpp

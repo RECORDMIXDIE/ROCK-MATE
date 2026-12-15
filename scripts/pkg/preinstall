@@ -1,0 +1,78 @@
+#!/bin/sh
+# ROCK-MATE installer (RECORDMIXDIE): runs as root on the Mac BEFORE the payload is written.
+#  1. The vendor folder is spelled exactly RECORDMIXDIE (master BR03). macOS volumes are normally case-INsensitive: a
+#     folder created earlier as "RecordMixDie" IS the install folder there, and Installer would write into it and keep
+#     its wrong spelling. Such a folder is renamed to RECORDMIXDIE in two steps (its other plug-ins move with it).
+#  2. Removes a ROCK-MATE.vst3 already at the install path, so the new one replaces it cleanly (no stale file of an older
+#     version stays inside the bundle and gets sealed into it).
+#  3. Removes stray copies of the plug-in in OTHER vendor folders spelled like RECORDMIXDIE with different spacing or
+#     punctuation ("RECORD MIX DIE", "Record-Mix-Die", or a different case on a case-sensitive volume), and directly in
+#     /Library/Audio/Plug-Ins/VST3, so a host cannot load an old copy instead. Such a folder is removed only if it is
+#     then empty. Nothing else is touched: user presets (~/Library/Application Support/RECORDMIXDIE/ROCK-MATE) stay.
+# Results go to the Installer log (/var/log/install.log) and to /Library/Logs/RECORDMIXDIE/ROCK-MATE install.log.
+# Every path is quoted. It never fails the installation.
+VST3="/Library/Audio/Plug-Ins/VST3"
+V="$VST3/RECORDMIXDIE"
+B="$V/ROCK-MATE.vst3"
+LOGDIR="/Library/Logs/RECORDMIXDIE"
+LOG="$LOGDIR/ROCK-MATE install.log"
+/bin/mkdir -p "$LOGDIR" 2>/dev/null
+/usr/bin/touch "$LOG" 2>/dev/null || LOG=/dev/null
+say() { echo "ROCK-MATE: $*"; echo "$(/bin/date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG" 2>/dev/null; }
+norm() { printf '%s' "$1" | /usr/bin/tr '[:upper:]' '[:lower:]' | /usr/bin/tr -cd 'a-z0-9'; }
+
+say "preinstall started (installer target: ${3:-/})"
+/bin/mkdir -p "$VST3"
+
+# 1. the exact spelling of the vendor folder
+if [ -d "$V" ]; then
+  actual="$(/bin/ls "$VST3" | /usr/bin/grep -i -x 'recordmixdie' | /usr/bin/head -n 1)"
+  if [ -n "$actual" ] && [ "$actual" != "RECORDMIXDIE" ]; then
+    if /bin/mv "$VST3/$actual" "$VST3/.rmd-rename-$$" && /bin/mv "$VST3/.rmd-rename-$$" "$V"; then
+      say "renamed the vendor folder \"$actual\" to RECORDMIXDIE"
+    else
+      say "WARNING: could not rename the vendor folder \"$actual\" to RECORDMIXDIE"
+    fi
+  else
+    say "vendor folder: $V"
+  fi
+else
+  say "vendor folder: $V (new)"
+fi
+
+# 2. the previous copy at the install path
+if [ -e "$B" ] || [ -L "$B" ]; then
+  old="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$B/Contents/Info.plist" 2>/dev/null)"
+  if /bin/rm -rf "$B" && [ ! -e "$B" ]; then
+    say "removed the previous copy at $B (version ${old:-unknown})"
+  else
+    say "WARNING: could not remove the previous copy at $B; the new files will be written over it"
+  fi
+else
+  say "no previous copy at $B"
+fi
+
+# 3. stray copies elsewhere under /Library/Audio/Plug-Ins/VST3
+vinode="$(/usr/bin/stat -f '%i' "$V" 2>/dev/null)"
+for d in "$VST3"/*; do
+  [ -d "$d" ] || continue
+  name="$(/usr/bin/basename "$d")"
+  case "$name" in *.vst3)
+    case "$(norm "$name")" in rockmatevst3)
+      /bin/rm -rf "$d" && say "removed a stray copy directly in the VST3 folder: $d" ;;
+    esac
+    continue ;;
+  esac
+  [ "$(norm "$name")" = "recordmixdie" ] || continue
+  [ -n "$vinode" ] && [ "$(/usr/bin/stat -f '%i' "$d" 2>/dev/null)" = "$vinode" ] && continue   # the install folder itself
+  for s in "$d"/*; do
+    [ -e "$s" ] || continue
+    case "$(norm "$(/usr/bin/basename "$s")")" in rockmatevst3)
+      /bin/rm -rf "$s" && say "removed a stray copy in a misspelled vendor folder: $s" ;;
+    esac
+  done
+  if /bin/rmdir "$d" 2>/dev/null; then say "removed the empty misspelled vendor folder: $d"
+  else say "NOTE: the misspelled vendor folder $d holds other files and was left in place"; fi
+done
+say "preinstall finished"
+exit 0

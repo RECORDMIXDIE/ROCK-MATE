@@ -1,7 +1,35 @@
 # ROCK-MATE — RECORDMIXDIE
 
-A VST3 instrument recreating the 1966 Keio Gijutsu Kenkyujo rhythm machine on board P48B ("ROCKMATE DONCA MATIC",
-sold in the US as the Olson Rockmate): its six original rhythms and solo fill, its voices modelled at component level,
-the shared output stage, per-voice direct outs, MIDI in per drum, host sync or free-running clock.
+A VST3 instrument after the 1966 Keio Gijutsu Kenkyujo rhythm machine on board P48B (sold in the US as the Olson
+Rockmate): its six rhythms as printed on its own faceplate and its SOLO, its voices (bass drum, snare, hi-hat, tom)
+through the machine's shared output stage, per-voice direct outs, MIDI in per drum, host sync or its own free-running
+clock. JUCE 8.0.8, C++17, macOS Universal (Apple silicon + Intel, macOS 11.0+).
 
-Status: in development. No installer yet.
+**Status, 15 December 2026: in development. No installer for the user yet.** The tree holds the shell, the panel and the
+release route built against a STUB engine (trivial blips, `engine/ENGINE_SOURCE.txt` "kind: STUB"); a package built from
+it is named `..._STUB_ENGINE_ROUTE_TEST.pkg` and is not for the user. The instrument's engine is dropped in with
+`scripts/assemble_from_workspace.sh`.
+
+## The installer
+
+Every push to `main` runs `.github/workflows/macos-installer.yml` on a GitHub `macos-15-intel` runner: Universal build,
+headless tests and pluginval natively on x86_64 (the arm64 slice is compiled and inspected, not executed), a `.pkg` that
+installs `/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3`, installed and verified on the runner; logs always,
+the package only when every check passed, published to the branch `installers`:
+
+```sh
+git fetch origin installers && git show origin/installers:latest/main.txt
+```
+
+Ad hoc signed, not notarised (right-click > Open on macOS 12). Details and the install / visibility failure table:
+`docs/RELEASE.md`.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `engine/`, `dsp/`, `engine-stub/` | the contract (`EngineAPI.h`), the engine's table (`RmParams.cpp`) and record (`ENGINE_SOURCE.txt`); the engine's sources; the stub |
+| `plugin/`, `editor/`, `resources/` | the shell (processor, state, presets, MIDI), the panel (PANEL on the faceplate, INSIDE THE TIN), fonts and licences |
+| `tests/`, `tools/` | headless tests and snapshots; mockup rendering and comparison, font instancing, route checks |
+| `scripts/`, `.github/workflows/` | engine assembly, packaging, install verification; the workflow |
+| `docs/` | `SHELL_NOTES.md` (architecture, state, tests, building), `RELEASE.md`, `MIDI.md`, `UX_CONTROLS.md`, `snapshots/` |

@@ -1,6 +1,17 @@
-build*/
+# JUCE is checked out (or linked) here, never committed
 vendor/
+# build trees, packages, CI output
+build*/
 dist/
 logs/
-*.pyc
+pluginval-download/
+pluginval-src/
+pluginval-build/
+*.pkg
+# audio renders
+*.wav
+*.aif
+*.aiff
 .DS_Store
+__pycache__/
+*.pyc

@@ -1,0 +1,99 @@
+#!/bin/sh
+# ROCK-MATE installer (RECORDMIXDIE): runs as root on the Mac after the payload is in place.
+#  1. Owner root:wheel, readable by everyone, writable by root only, no quarantine or other extended attributes, a fresh
+#     modification time (hosts rescan a changed bundle).
+#  2. VERIFIES the installed bundle (codesign --verify --deep --strict). The package carries the bundle already sealed
+#     (a bundle-level ad hoc signature and its resource seal), so in the normal case nothing is signed here. Only if the
+#     bundle does not verify is an ad hoc re-sign attempted (codesign --force --deep --sign -) and verified again.
+#     (History: HARTMAN LIMITER's cross-built bundle arrived unsealed and did not show up in Live. ROCK-MATE is built
+#     natively on a GitHub macOS runner and sealed there by codesign; this path is the safety net.)
+#  3. Reports the installed architectures and any OTHER copies of the plugin that a host could pick up instead.
+# Every command used is part of macOS itself (no Xcode, no Command Line Tools): mkdir, touch, date, chmod, chown, xattr,
+# stat, grep, tr, file, uname, sw_vers, cat, sed, codesign. Verifying needs nothing else; SIGNING a binary can need the
+# developer tools, which is why it is not done in the normal path.
+# Results go to the Installer log (/var/log/install.log) and to /Library/Logs/RECORDMIXDIE/ROCK-MATE install.log.
+# Every path is quoted. It never fails the installation: the payload is already in place, so a failed step here must not
+# turn a correct installation into a failed one. But a failure is never reported as success either: the log says which
+# path was taken ("path taken: ARRIVED SEALED" or "path taken: RE-SIGN ATTEMPT"); a failure is a line that begins
+# "ERROR:" (a failed re-sign: "ERROR: RE-SIGN FAILED"); and the last line is either "postinstall finished: OK (0 errors)"
+# or "postinstall finished WITH n ERROR(S)". scripts/verify_install_macos.sh reads exactly these lines.
+V="/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE"
+B="/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3"
+BIN="$B/Contents/MacOS/ROCK-MATE"
+LOGDIR="/Library/Logs/RECORDMIXDIE"
+LOG="$LOGDIR/ROCK-MATE install.log"
+/bin/mkdir -p "$LOGDIR" 2>/dev/null
+/usr/bin/touch "$LOG" 2>/dev/null || LOG=/dev/null
+ERRORS=0
+say() { echo "ROCK-MATE: $*"; echo "$(/bin/date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG" 2>/dev/null; }
+err() { ERRORS=$((ERRORS + 1)); say "ERROR: $*"; }
+finish() {
+  if [ "$ERRORS" -eq 0 ]; then say "postinstall finished: OK (0 errors)"
+  else say "postinstall finished WITH $ERRORS ERROR(S): see the ERROR lines above (this log: $LOG)"; fi
+  exit 0
+}
+
+say "postinstall started (installer target: ${3:-/})"
+[ -d "$B" ] || { err "$B not found after install"; finish; }
+[ -f "$BIN" ] || err "$BIN missing"
+/bin/chmod go+rx "$V" 2>/dev/null
+/usr/sbin/chown -R root:wheel "$B"
+/bin/chmod -R u+rwX,go+rX,go-w "$B"
+/usr/bin/xattr -cr "$B" 2>/dev/null
+/usr/bin/touch "$B"
+# Say what the result is, so the log can be read without the Mac: owner and mode, quarantine.
+say "owner and mode: bundle $(/usr/bin/stat -f '%Su:%Sg %Sp' "$B" 2>&1); binary $(/usr/bin/stat -f '%Su:%Sg %Sp' "$BIN" 2>&1)"
+if /usr/bin/xattr -lr "$B" 2>/dev/null | /usr/bin/grep -q "com.apple.quarantine"; then
+  err "a com.apple.quarantine attribute is still on the bundle (xattr -cr did not clear it). To repair: sudo xattr -cr \"$B\""
+else
+  say "quarantine: none on the bundle"
+fi
+# The bundle arrives SEALED: the package carries a bundle-level ad hoc signature and its resource seal (made when the
+# package was built: on a Mac by codesign, on Linux by scripts/adhoc_seal_bundle_on_linux.py). So the normal path only
+# VERIFIES, which needs nothing but macOS itself, and signs nothing. Nothing in the normal path can ask for Apple's
+# developer tools. Only if the installed bundle does not verify is a re-sign attempted; signing a binary can need the
+# developer tools (codesign runs codesign_allocate), so that attempt may fail on a Mac without them, and may make macOS
+# offer to install them. Whichever path is taken, the log says so.
+OUT="$(/usr/bin/codesign --verify --deep --strict "$B" 2>&1)"; RC=$?
+if [ "$RC" -eq 0 ]; then
+  say "verify: OK (codesign exit 0): the installed bundle verifies (--deep --strict)"
+  say "path taken: ARRIVED SEALED. The bundle verified as installed; nothing was signed on this Mac."
+else
+  say "verify: the bundle as installed does NOT verify (codesign --verify --deep --strict exit $RC): $OUT"
+  say "path taken: RE-SIGN ATTEMPT (the bundle did not verify as installed)"
+  if [ -d /Library/Developer/CommandLineTools ] || [ -d /Applications/Xcode.app ]; then
+    say "developer tools folder: present (/Library/Developer/CommandLineTools or /Applications/Xcode.app)"
+  else
+    say "developer tools folder: ABSENT (neither /Library/Developer/CommandLineTools nor /Applications/Xcode.app): the re-sign is likely to fail"
+  fi
+  OUT="$(/usr/bin/codesign --force --deep --sign - "$B" 2>&1)"; RC=$?
+  [ -n "$OUT" ] && say "codesign --force --deep --sign -: $OUT"
+  if [ "$RC" -eq 0 ]; then
+    say "re-sign: OK (codesign exit 0): bundle sealed (ad hoc): $B"
+    OUT="$(/usr/bin/codesign --verify --deep --strict "$B" 2>&1)"; RC=$?
+    [ -n "$OUT" ] && say "codesign --verify --deep --strict: $OUT"
+    if [ "$RC" -eq 0 ]; then
+      say "verify: OK (codesign exit 0): the installed bundle verifies (--deep --strict)"
+    else
+      err "RE-SIGN FAILED (codesign --verify --deep --strict exit $RC after the re-sign): the installed bundle does NOT verify."
+      say "       To repair: sudo codesign --force --deep --sign - \"$B\"   then: codesign --verify --deep --strict \"$B\""
+    fi
+  else
+    err "RE-SIGN FAILED (codesign --force --deep --sign - exit $RC). The bundle does NOT verify and was NOT re-sealed on this Mac."
+    say "       A host may refuse to load it or not list it. To repair: sudo codesign --force --deep --sign - \"$B\""
+  fi
+fi
+# /usr/bin/file is part of macOS; lipo is not (without the developer tools /usr/bin/lipo is a placeholder that asks to
+# install them), so the architectures are read with file.
+say "binary: $(/usr/bin/file -b "$BIN" 2>&1 | /usr/bin/tr '\n' ' '); this Mac: $(/usr/bin/uname -m); macOS $(/usr/bin/sw_vers -productVersion 2>/dev/null)"
+say "engine: $(/bin/cat "$B/Contents/Resources/ENGINE.txt" 2>/dev/null), editor: $(/bin/cat "$B/Contents/Resources/EDITOR.txt" 2>/dev/null), engine source: $(/usr/bin/sed -n 's/^kind: //p' "$B/Contents/Resources/ENGINE_SOURCE.txt" 2>/dev/null)"
+# Other copies a host may scan (the preinstall removed strays under /Library/Audio/Plug-Ins/VST3; user folders are never
+# touched): any other ROCK-MATE.vst3 a host could load instead is reported.
+for other in "/Library/Audio/Plug-Ins/VST3/ROCK-MATE.vst3" /Library/Audio/Plug-Ins/VST3/*/*"ROCK-MATE.vst3" \
+             /Users/*/Library/Audio/Plug-Ins/VST3/*"ROCK-MATE.vst3" /Users/*/Library/Audio/Plug-Ins/VST3/*/*"ROCK-MATE.vst3"; do
+  [ -d "$other" ] || continue
+  [ "$other" = "$B" ] && continue
+  say "NOTE: another copy exists at $other (a host may load it instead; remove it if it is old)"
+done
+say "vendor folder as named on disk: $(/bin/ls /Library/Audio/Plug-Ins/VST3 | /usr/bin/grep -i -x 'recordmixdie' | /usr/bin/tr '\n' ' ')"
+finish
