@@ -94,10 +94,19 @@ void RockMateProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     forcePushAll = false;
     preparedRate.store(sampleRate);
     prepared.store(true);
-    setLatencySamples(engine.latencySamples());
+    setLatencySamples(engine.latencySamplesForMode(isNonRealtime()));   // an offline render reports the RENDER setting's latency
 }
 
 void RockMateProcessor::releaseResources() {}   // the engine stays prepared: a reactivated plugin carries on
+
+void RockMateProcessor::setNonRealtime(bool nonRealtime) noexcept
+{
+    // Hosts switch to offline rendering before (or after) prepareToPlay: report the latency of the oversampling setting
+    // that mode will use, so a render with a higher OS RENDER is compensated from its first sample.
+    juce::AudioProcessor::setNonRealtime(nonRealtime);
+    if (prepared.load()) setLatencySamples(engine.latencySamplesForMode(nonRealtime));
+}
+
 void RockMateProcessor::reset() {}              // a host transport stop must not restart the counter (SYNC follows ppq)
 
 double RockMateProcessor::getTailLengthSeconds() const { return std::numeric_limits<double>::infinity(); }

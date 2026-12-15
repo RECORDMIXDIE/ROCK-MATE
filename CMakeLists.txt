@@ -179,6 +179,13 @@ else()
         VERBATIM)
 endif()
 
+# Cross-build only (a macOS target built by a Linux Clang, which has no Apple compiler runtime): the two functions behind
+# @available / __builtin_available, which JUCE uses to decide whether newer AppKit calls may be made. A native Mac build
+# never compiles this file (docs/RELEASE.md, "Cross-build route").
+if(CMAKE_CROSSCOMPILING AND APPLE)
+    target_sources(RockMate PRIVATE cmake/compat/macos_availability_shim.c)
+endif()
+
 # ---- tests -----------------------------------------------------------------------------------------------------------
 if(RM_BUILD_TESTS)
     enable_testing()

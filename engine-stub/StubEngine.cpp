@@ -380,6 +380,7 @@ void Engine::process(const HostInfo& host, const Event* events, int numEvents,
 }
 
 int Engine::latencySamples() const { return 0; }          // the stub does not oversample: no filter delay
+int Engine::latencySamplesForMode(bool) const { return 0; }   // rev 5
 double Engine::tailSeconds() const { return 0.5; }
 
 void Engine::readDisplay(DisplaySnapshot& out) const

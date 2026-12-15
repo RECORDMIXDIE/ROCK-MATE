@@ -7,6 +7,10 @@ workflow never ran) to the runner that starts for this public repository: **`mac
 
 **Read this first.**
 
+- **Route changed (user's decision, 15 Dec 2026): the package is cross-built on Linux (section 7)**, as JIVA 0.1.0
+  PREVIEW was; GitHub's macOS runners stopped being acquired. Sections 3 and 6 describe the native workflow, kept for
+  reference (it ran green on 14ea8c7 and measured the editor's cost on the Intel runner at 1d7d018).
+
 - **Status: written and checked statically on 15 Dec 2026, then run by the lead (below).** Static checks (YAML parse, actionlint
   1.7.12 with shellcheck 0.11.0 on every `run:` block, `bash -n` / `sh -n` and shellcheck on every script, and every
   shebang file under `scripts/` and `tools/` executable in git (mode 100755): `tools/check_route.sh` -> PASS).
@@ -150,3 +154,65 @@ Ableton Live's scan, browser, buses and DRAG MIDI drop; playback, CPU and sound.
 6. **`compile_commands.json`** is produced by the Makefile generator (the default); with Xcode it would not be.
 7. Everything about the first real run (paths, timing, permissions) is unobserved: read `logs/` on the `installers`
    branch, fix, push.
+
+## 7. Cross-build route (Linux; the user's decision of 15 Dec 2026: "Just build it here, forget Github")
+
+GitHub's macOS runners stopped being acquired. ROCK-MATE is now cross-built on the Linux team machine exactly as JIVA
+0.1.0 PREVIEW was (JIVA `docs/RELEASE.md` section 7): the same toolchain file, availability shim, seal, packager and
+inspector, renamed. The macOS SDK is the one the user supplied (macOS 13.3), unpacked outside the repository
+(`/home/claude/sdk/MacOSX13.3.sdk`); it is never copied or committed.
+
+```sh
+# tools: Ubuntu clang / LLD 18.1.3 (clang-18 finds ld64.lld in /usr/lib/llvm-18/bin), llvm-lipo/nm/otool 18, CMake, Ninja,
+#        Python 3, JUCE 8.0.8 (../vendor/JUCE or RM_JUCE_DIR), bomutils (github.com/hogliux/bomutils, commit c247002,
+#        built with make in ../bomutils) for mkbom / ls4mkbom / dumpbom
+scripts/release_cross_on_linux.sh /home/claude/sdk/MacOSX13.3.sdk            # -> ../deliver/<package> and <package>.logs/
+```
+
+One command runs, in order (each step stops the run on a failure):
+
+| Step | Script | What it does / checks |
+|---|---|---|
+| Build | `scripts/cross_build_macos_on_linux.sh` with `cmake/toolchain-macos-cross.cmake` | one tree per architecture (`x86_64-apple-macos11.0`, `arm64-apple-macos11.0`), Release, LTO on, the engine `-O2 -ffp-contract=off` (the repository's CMake, unchanged), LLD with `-adhoc_codesign`, **`-lSystem -framework Foundation` first** (JIVA's link-order lesson: otherwise LLD binds `exp2` / `log2` to CoreServices and the `NSURLSession` classes to CFNetwork, where Apple's linker binds them to libSystem and Foundation). JUCE's `moduleinfo.json` step is off (it runs a Mac program); `cmake/compat/macos_availability_shim.c` supplies the two functions behind `@available`. `llvm-lipo -create` joins the slices; `ENGINE_SOURCE.txt` is copied into `Contents/Resources`; the two slices' bundles must agree outside the binary |
+| Seal | `scripts/adhoc_seal_bundle_on_linux.py` (JIVA's, unchanged but for its usage line) | replaces the linker's signature in each slice with a bundle-level ad hoc signature (CodeDirectory 0x20400, SHA-256, identifier `com.recordmixdie.rockmate`, special slots Info.plist / requirements / CodeResources) and writes `Contents/_CodeSignature/CodeResources`. Validated byte-identical against Apple's `codesign` on EARSHOT's seven bundles (JIVA's notes); it refuses a layout it was not validated for |
+| Slices | `scripts/check_slices_on_linux.py` (LLVM tools) | per slice: `_GetPluginFactory`, `_bundleEntry`, `_bundleExit` exported; `LC_BUILD_VERSION` macOS, minos 11.0; exactly the 24 libraries a native JUCE 8 VST3 links (EARSHOT's set, as JIVA's: libSystem, libc++, libobjc and 21 frameworks, Metal and MetalKit weakly); `exp2` / `log2` bound to libSystem and `NSURLSession` to Foundation; weak imports only libc++'s and `kIOMainPortDefault`; no `LC_RPATH`, no build path; `Instrument|Drum`, `ROCK-MATE`, `RECORDMIXDIE` and the bundle id in the binary. Writes each slice's imports (symbol, library) for comparison |
+| Package | `scripts/package_installer_on_linux.sh` + `scripts/make_pkg_on_linux.py` + bomutils' `mkbom` | refuses an unsealed bundle, an ENGINE.txt that disagrees with ENGINE_SOURCE.txt, a non-OPTIMISED engine (unless `RM_ROUTE_TEST=1`), a FULL editor without the font licences. Payload `ROCK-MATE.vst3` (root:wheel, 755/644), install location `/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE`, identifier `com.recordmixdie.rockmate.vst3.pkg`, not relocatable (no `<bundle>` element), the **same** `scripts/pkg/preinstall` and `postinstall` as the native route |
+| Inspect | `scripts/inspect_pkg_on_linux.py` | the package read back: xar header and checksums, the four members, PackageInfo (identifier, version, install location, root, not relocatable, scripts), both scripts byte-identical to `scripts/pkg/*`, `sh -n`, never failing the install, the preinstall removing only the bundle and name-guarded stray copies, the postinstall verifying first and re-signing only as the fallback; payload paths, owners, modes; Info.plist; ENGINE.txt = the recorded kind, EDITOR FULL, both licences; each slice (MH_BUNDLE, minos 11.0, entry points, system libraries only); the signature arithmetic (every code-page hash, the three bound hashes, every file of the resource seal); the payload equal to the built bundle byte for byte; the Bom (two readers) |
+
+**Comparison with ROCK-MATE's own native build.** The `installers` branch holds packages the GitHub workflow built
+natively (Xcode, Apple's `ld`, codesign-verified, loaded by pluginval on the Intel runner). The newest (1d7d018) serves
+as the reference for the imports; once per reference:
+
+```sh
+git fetch origin installers
+git show "origin/installers:1d7d0182495dc3fcca1b0170440ecf4a343b5c58/dist/RECORDMIXDIE_ROCK-MATE_0.1.0_macOS_Universal_PREVIEW.pkg" > ../native-ref/native.pkg
+python3 -I scripts/inspect_pkg_on_linux.py ../native-ref/native.pkg ../native-ref/x --version 0.1.0          # 0 failed on it too
+python3 -I scripts/check_slices_on_linux.py ../native-ref/x/payload/ROCK-MATE.vst3/Contents/MacOS/ROCK-MATE --imports-out ../native-ref/native-imports
+RM_NATIVE_IMPORTS=$PWD/../native-ref/native-imports scripts/release_cross_on_linux.sh /home/claude/sdk/MacOSX13.3.sdk
+```
+
+**Route test, 15 Dec 2026** (a `git archive` of e7021fc plus these route files; the working tree itself did not link
+then: contract rev. 5's `Engine::latencySamplesForMode` is declared and used by the shell, implemented by the stub, not yet
+by the OPTIMISED engine in `dsp/`): both architectures compiled and linked with no warning; sealed (cdhash x86_64
+`8d49aa0f…`, arm64 `2832c016…`); slice checks 0 failed (24 libraries, the native set; minos 11.0; entry points; weak
+imports libc++'s and `kIOMainPortDefault` only); **every import shared with the native build is bound to the same
+library: 836 of 845 (x86_64), 832 of 840 (arm64)**. Only in the cross build: two libc++ `std::string` constructors (as
+JIVA) and C99 maths in libSystem (`atanf`, `cbrt`, `log1p`, `logb`, `lroundf`, `scalbn`, `__exp10f`); only in the native
+build: Apple Clang's compiler-runtime and Objective-C helpers (`objc_opt_*`, `___chkstk_darwin`,
+`_availability_version_check`, ...). Package inspection: **107 checks, 0 failed**. Logs beside the package
+(`<package>.logs/`).
+
+**What Linux cannot check** (nothing built here runs here):
+- `codesign --verify` by macOS itself, Gatekeeper and the kernel's acceptance of the seal (the inspector does the
+  arithmetic of `codesign --verify`, not Apple's verifier). If macOS rejects the seal, the postinstall re-signs ad hoc
+  and logs "path taken: RE-SIGN ATTEMPT".
+- Loading: dyld resolving the imports on macOS 12, the VST3 factory, Live's scan, the editor drawing, the sound. The
+  import comparison stands on EARSHOT's native binary having loaded on the artist's Mac (JIVA's evidence).
+- `Contents/Resources/moduleinfo.json` is absent (JUCE writes it by running a Mac program): a host then asks the
+  plug-in's factory, as for the catalogue's other cross-built plug-ins.
+- The arm64 slice is compiled and inspected only (as on the native route).
+- The differences from a native package (Mach-O laid out by LLD and SDK 13.3; xar members stored uncompressed; no
+  `<bundle>` element in PackageInfo) are JIVA's, listed in its `docs/RELEASE.md` section 7.
+
+**Diagnosing an installation on the artist's Mac**: the report command of section 5 (also in `USER_NOTES.md`) works for
+a cross-built package unchanged; its install log names the path the postinstall took.

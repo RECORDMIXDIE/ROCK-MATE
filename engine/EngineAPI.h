@@ -1,4 +1,6 @@
-// ROCK-MATE — engine interface contract. Lead engineer, rev. 4 (15 Dec 2026): adds kEvStart / kEvStop (sample-accurate
+// ROCK-MATE — engine interface contract. Lead engineer, rev. 5 (15 Dec 2026): adds latencySamplesForMode(bool) (offline
+// renders report the render setting's latency at prepare). Events at offset t are applied before the step on sample t.
+// Rev. 4 (15 Dec 2026): adds kEvStart / kEvStop (sample-accurate
 // start and stop from the shell: START resets the counter to step 1 at that offset; STOP halts at that offset); setUnitSeed
 // is real-time safe (called by the shell at block start; no allocation); DisplaySnapshot gains stepPhase; parameter ids,
 // names, ranges and order are FROZEN as in the shell's engine-stub/RmParams.cpp (the reference engine must match them).
@@ -157,6 +159,8 @@ public:
     void process(const HostInfo& host, const Event* events, int numEvents,
                  float* const* main, float* const* direct, int numSamples);
     int  latencySamples() const;                     // oversampling filters' group delay at the current setting
+    int  latencySamplesForMode(bool nonRealtime) const; // [rev 5] latency of the OS setting used in that mode (kOsRender
+                                                     // when nonRealtime, else kOsPlay); valid after prepare(); RT-safe
     double tailSeconds() const;
     void readDisplay(DisplaySnapshot& out) const;    // message thread
 private:

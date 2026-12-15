@@ -95,5 +95,6 @@ a key. Velocity is ignored unless MIDI VELOCITY is set to VELOCITY (inside).
 
 ## Known limits of this preview
 
-Tested on a GitHub Intel Mac runner (build, tests, plug-in validation, install) and on Linux. Not yet tested in Live, on
-macOS 12, or on Apple silicon. No one has compared it by ear with a real machine.
+This package was built on Linux for the Mac (cross-compiled, sealed and checked there). Earlier builds of the same
+code were built, tested, validated and installed on a GitHub Intel Mac runner. Not yet tested in Live, on macOS 12, or
+on Apple silicon. No one has compared it by ear with a real machine.

@@ -5,10 +5,11 @@
 // constant: ALGO_NOTES.md. Spec item -> code -> harness test: MAPPING.md. Departures: DEPARTURES.md.
 //
 // Signal and control flow per HOST sample n (interval (n-1, n] in host-sample time):
-//   1. sequencer: FREE astable advanced over the interval (closed-form crossings, sub-sample) or SYNC step boundaries
+//   1. events at offset n (pads, SOLO note, rhythm select, start / stop / restart) and block-start parameter actions, at
+//      time n, BEFORE the steps that fall on sample n (review pass 4);
+//   2. sequencer: FREE astable advanced over the interval (closed-form crossings, sub-sample) or SYNC step boundaries
 //      from the host ppq (sub-sample), or SYNC's internal clock while the host is stopped -> clock edges -> counter,
 //      pattern hits, SOLO hits -> trigger edges scheduled at their exact times;
-//   2. events at offset n (pads, SOLO note, rhythm select, restart) and block-start parameter actions, at time n;
 //   3. M internal samples (M = oversampling factor): supply -> trigger networks -> noise source -> SD/HH gates -> BD ->
 //      TOM -> shared output stage (main) -> direct outs (CLEAN or VIA OUTPUT STAGE) -> rail load for the next sample;
 //   4. decimation to the host rate, bypass fade, write, display accumulation.
@@ -650,6 +651,22 @@ struct EngineCore {
     }
 
     // a clock edge at absolute time t; syncStep >= 0 = the host-derived step (SYNC)
+    // SYNC grid at quarter-note position ppq for pattern p: the step's key (bar + step), index, boundary ppq, position
+    void syncGrid(const Pattern& p, double ppq, double barAnchor, double barLen, long long& key, int& pstep, double& boundary,
+                  double& inBar) const
+    {
+        const int spb = p.stepsPerBeat > 0 ? p.stepsPerBeat : 4;
+        const double rel = ppq - barAnchor;
+        const double barIdx = std::floor(rel / barLen + 1e-9);
+        const double barStart = barAnchor + barIdx * barLen;
+        inBar = (ppq - barStart) * double(spb);
+        const long long sIn = (long long)std::floor(inBar + 1e-7);
+        key = (long long)std::llround(barStart * 4096.0) * 64 + sIn;
+        pstep = int(sIn % (long long)(p.length > 0 ? p.length : 16));
+        boundary = barStart + double(sIn) / double(spb);
+    }
+    const Pattern* keyPattern = nullptr;     // the pattern prevKey was computed on
+
     void clockEdge(double t, int syncStep)
     {
         std::uint32_t voices = 0;
@@ -1182,52 +1199,13 @@ void EngineCore::process(const HostInfo& host, const Event* events, int numEvent
         sup.charge = charge.cur;
         if (moved || trimsDirty) { applyTrimsToCircuits(); trimsDirty = false; }
 
-        // ---- 1. sequencer over (n-1, n] ----
+        // ---- 1. events at offset n and block-start actions (time tN) ----
+        // Review pass 4: the events at offset n are applied BEFORE the sequencer evaluates the steps that fall on
+        // sample n (its interval (n-1, n]): a START / STOP / SOLO note / rhythm select on a step boundary sample governs
+        // the step at that sample, as one sample earlier does. A pad (kEvTrigger) strikes at n as before.
         running = freeMode ? runFlag : (runFlag && hostRolling);
-        if (freeMode) {
-            const int ne = clk.advance(secPerHost, sup.rail, edgesBuf, 8);
-            for (int k = 0; k < ne; ++k) clockEdge(tN - 1.0 + edgesBuf[k] * fs, -1);
-        } else if (hostRolling) {
-            const Pattern& p = pattern();
-            const int spb = p.stepsPerBeat > 0 ? p.stepsPerBeat : 4;
-            const double ppq = anchorPpq + (tN - anchorSample) * anchorDq;
-            double rel = ppq - barAnchor;
-            const double barIdx = std::floor(rel / barLen + 1e-9);
-            const double barStart = barAnchor + barIdx * barLen;
-            const double inBar = (ppq - barStart) * double(spb);
-            const long long sIn = (long long)std::floor(inBar + 1e-7);
-            const long long key = (long long)std::llround(barStart * 4096.0) * 64 + sIn;
-            const int pstep = int(sIn % (long long)(p.length > 0 ? p.length : 16));
-            const double boundary = barStart + double(sIn) / double(spb);
-            if (havePrevPpq) {
-                if (key != prevKey) {
-                    double frac = (boundary - prevPpq) / dq;
-                    frac = clampd(frac, 1e-9, 1.0);
-                    clockEdge(tN - 1.0 + frac, pstep);
-                }
-            } else {
-                // just started, or a jump / loop: sound the step only when we land on (within one sample of) its boundary
-                const double since = (ppq - boundary) / dq;
-                if (since < 1.0 - 1e-9) clockEdge(tN - since, pstep);
-                else if (running) step = pstep;
-            }
-            prevKey = key; prevPpq = ppq; prevDq = dq; havePrevPpq = true;
-            intPhase = inBar;
-        } else {
-            // SYNC, host stopped: internal clock at the host tempo, free phase (SOLO works while stopped)
-            const Pattern& p = pattern();
-            const double inc = dq * double(p.stepsPerBeat > 0 ? p.stepsPerBeat : 4);
-            const double before = intPhase;
-            intPhase += inc;
-            if (std::floor(intPhase) != std::floor(before)) {
-                const double frac = (std::floor(intPhase) - before) / inc;
-                clockEdge(tN - 1.0 + clampd(frac, 1e-9, 1.0), -1);
-            }
-            if (intPhase > 1e6) intPhase -= 1e6;
-        }
-
-        // ---- 2. events at offset n and block-start actions (time tN) ----
-        if (n == 0 && startAtZero) startFree(tN);
+        bool restarted = false;                          // FREE clock restarted at n: its phase starts at n
+        if (n == 0 && startAtZero) { startFree(tN); restarted = true; }
         while (ev < numEvents && events[ev].offset <= n) {
             const Event& e = events[ev++];
             switch (e.type) {
@@ -1244,7 +1222,7 @@ void EngineCore::process(const HostInfo& host, const Event* events, int numEvent
                 case kEvStart:
                     if (e.type == kEvStart || runP) runFlag = true;
                     running = freeMode ? runFlag : (runFlag && hostRolling);
-                    if (freeMode) startFree(tN);
+                    if (freeMode) { startFree(tN); restarted = true; }
                     break;
                 case kEvStop:
                     runFlag = false;
@@ -1255,6 +1233,51 @@ void EngineCore::process(const HostInfo& host, const Event* events, int numEvent
         }
         setSolo(soloParam || midiSolo > 0);
         if (step >= pattern().length && ! freeMode) step = step % (pattern().length > 0 ? pattern().length : 16);
+
+        // ---- 2. sequencer over (n-1, n] ----
+        if (freeMode) {
+            if (! restarted) {
+                const int ne = clk.advance(secPerHost, sup.rail, edgesBuf, 8);
+                for (int k = 0; k < ne; ++k) clockEdge(tN - 1.0 + edgesBuf[k] * fs, -1);
+            }
+        } else if (hostRolling) {
+            const Pattern& p = pattern();
+            const double ppq = anchorPpq + (tN - anchorSample) * anchorDq;
+            long long key; int pstep; double boundary, inBar;
+            syncGrid(p, ppq, barAnchor, barLen, key, pstep, boundary, inBar);
+            if (havePrevPpq) {
+                if (&p != keyPattern) {
+                    // another rhythm (or USER bank) since the last sample: compare on the new rhythm's grid, so a change of
+                    // steps per beat is not a boundary of its own
+                    long long k0; int s0; double b0, i0;
+                    syncGrid(p, prevPpq, barAnchor, barLen, k0, s0, b0, i0);
+                    prevKey = k0;
+                }
+                if (key != prevKey) {
+                    double frac = (boundary - prevPpq) / dq;
+                    frac = clampd(frac, 1e-9, 1.0);
+                    clockEdge(tN - 1.0 + frac, pstep);
+                }
+            } else {
+                // just started, or a jump / loop: sound the step only when we land on (within one sample of) its boundary
+                const double since = (ppq - boundary) / dq;
+                if (since < 1.0 - 1e-9) clockEdge(tN - since, pstep);
+                else if (running) step = pstep;
+            }
+            prevKey = key; keyPattern = &p; prevPpq = ppq; prevDq = dq; havePrevPpq = true;
+            intPhase = inBar;
+        } else {
+            // SYNC, host stopped: internal clock at the host tempo, free phase (SOLO works while stopped)
+            const Pattern& p = pattern();
+            const double inc = dq * double(p.stepsPerBeat > 0 ? p.stepsPerBeat : 4);
+            const double before = intPhase;
+            intPhase += inc;
+            if (std::floor(intPhase) != std::floor(before)) {
+                const double frac = (std::floor(intPhase) - before) / inc;
+                clockEdge(tN - 1.0 + clampd(frac, 1e-9, 1.0), -1);
+            }
+            if (intPhase > 1e6) intPhase -= 1e6;
+        }
 
         // ---- 3. internal samples ----
         const bool viaOn = wantDirect && (directVia || directMix > 0.0);
@@ -1490,6 +1513,15 @@ int Engine::latencySamples() const
 {
     const Impl& I = *impl;
     const int idx = I.lastNonRealtime ? int(I.param[kOsRender] + 0.5) : int(I.param[kOsPlay] + 0.5);
+    return I.latencyTable[idx < 0 ? 0 : (idx > 3 ? 3 : idx)];
+}
+// [rev 5] the latency of the OS setting that the given mode uses (kOsRender offline, kOsPlay in real time), from the per-
+// setting table computed in prepare(): valid right after prepare() and after setParam(kOsPlay / kOsRender), before any
+// block has run in that mode. Reads two doubles and a table entry: real-time safe.
+int Engine::latencySamplesForMode(bool nonRealtime) const
+{
+    const Impl& I = *impl;
+    const int idx = nonRealtime ? int(I.param[kOsRender] + 0.5) : int(I.param[kOsPlay] + 0.5);
     return I.latencyTable[idx < 0 ? 0 : (idx > 3 ? 3 : idx)];
 }
 double Engine::tailSeconds() const { return 2.0; }

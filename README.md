@@ -12,7 +12,11 @@ release route and the OPTIMISED engine (`engine/ENGINE_SOURCE.txt` "kind: OPTIMI
 
 ## The installer
 
-Every push to `main` runs `.github/workflows/macos-installer.yml` on a GitHub `macos-15-intel` runner: Universal build,
+**Since 15 Dec 2026 (the user's decision) the package is cross-built on Linux**: one command,
+`scripts/release_cross_on_linux.sh <MacOSX.sdk>`, builds both slices, seals the bundle, checks the slices, makes the
+`.pkg` and reads it back (`docs/RELEASE.md` section 7; the macOS SDK the user supplied stays outside the repository).
+
+The native route, kept for reference: every push to `main` runs `.github/workflows/macos-installer.yml` on a GitHub `macos-15-intel` runner: Universal build,
 headless tests and pluginval natively on x86_64 (the arm64 slice is compiled and inspected, not executed), a `.pkg` that
 installs `/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3`, installed and verified on the runner; logs always,
 the package only when every check passed, published to the branch `installers`:
