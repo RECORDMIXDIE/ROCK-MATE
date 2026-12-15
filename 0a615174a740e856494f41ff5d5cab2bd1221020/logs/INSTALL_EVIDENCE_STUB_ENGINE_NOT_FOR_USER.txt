@@ -1,0 +1,810 @@
+ROCK-MATE 0.1.0 (RECORDMIXDIE): installation check on macOS 15.8.3 (24H241), x86_64
+processor: Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz
+date (UTC): 2026-12-15 12:33:55
+native architecture: x86_64 (the other slice of the Universal binary is inspected, not executed)
+package: dist/RECORDMIXDIE_ROCK-MATE_0.1.0_macOS_Universal_STUB_ENGINE_ROUTE_TEST.pkg
+package sha256: 9f28c0e868785e5256d198e1ba1fe62638ea40f1ac6e1b993f4bf891e3bdc465
+
+==== the package
+$ pkgutil --expand-full dist/RECORDMIXDIE_ROCK-MATE_0.1.0_macOS_Universal_STUB_ENGINE_ROUTE_TEST.pkg /var/folders/kv/x00mssp103lc4kl5y1j8gn_h0000gn/T/tmp.ND3qGxIL7C/expanded
+pass  the package expands
+pass  its payload holds ROCK-MATE.vst3/Contents/MacOS/ROCK-MATE
+$ cat /var/folders/kv/x00mssp103lc4kl5y1j8gn_h0000gn/T/tmp.ND3qGxIL7C/expanded/PackageInfo
+<?xml version="1.0" encoding="utf-8"?>
+<pkg-info overwrite-permissions="true" relocatable="false" identifier="com.recordmixdie.rockmate.vst3.pkg" postinstall-action="none" version="0.1.0" format-version="2" generator-version="InstallCmds-860.14 (24H241)" install-location="/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE" auth="root">
+    <payload numberOfFiles="16" installKBytes="9169"/>
+    <bundle path="./ROCK-MATE.vst3" id="com.recordmixdie.rockmate" CFBundleShortVersionString="0.1.0" CFBundleVersion="0.1.0"/>
+    <bundle-version/>
+    <upgrade-bundle>
+        <bundle id="com.recordmixdie.rockmate"/>
+    </upgrade-bundle>
+    <update-bundle/>
+    <atomic-update-bundle/>
+    <strict-identifier>
+        <bundle id="com.recordmixdie.rockmate"/>
+    </strict-identifier>
+    <relocate/>
+    <scripts>
+        <preinstall file="./preinstall" timeout="600"/>
+        <postinstall file="./postinstall" timeout="600"/>
+    </scripts>
+</pkg-info>scripts in the package: postinstall preinstall 
+$ pkgutil --check-signature dist/RECORDMIXDIE_ROCK-MATE_0.1.0_macOS_Universal_STUB_ENGINE_ROUTE_TEST.pkg
+Package "RECORDMIXDIE_ROCK-MATE_0.1.0_macOS_Universal_STUB_ENGINE_ROUTE_TEST.pkg":
+   Status: no signature
+note  the package is not signed (expected: no Developer ID Installer certificate is used)
+
+==== BEFORE: a deliberately broken older copy is planted at the install path
+$ ls -ld /Library/Audio/Plug-Ins /Library/Audio/Plug-Ins/VST3 /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE
+ls: /Library/Audio/Plug-Ins/VST3: No such file or directory
+ls: /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE: No such file or directory
+drwxr-xr-x  6 root  wheel  192 Dec  7 04:08 /Library/Audio/Plug-Ins
+pass  sudo works without a password (needed to install)
+$ ls -lR@ /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3
+total 0
+drwxrwxrwx  5 runner  staff  160 Dec 15 12:33 Contents
+
+/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents:
+total 8
+-rw-rw-rw-@ 1 runner  staff  385 Dec 15 12:33 Info.plist
+	com.apple.quarantine	 21 
+drwxrwxrwx  3 runner  staff   96 Dec 15 12:33 MacOS
+drwxrwxrwx  4 runner  staff  128 Dec 15 12:33 Resources
+
+/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/MacOS:
+total 8
+-rw-rw-rw-@ 1 runner  staff  22 Dec 15 12:33 ROCK-MATE
+	com.apple.quarantine	21 
+
+/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/Resources:
+total 8
+drwxrwxrwx  3 runner  staff  96 Dec 15 12:33 STALE_FOLDER
+-rw-rw-rw-  1 runner  staff  32 Dec 15 12:33 STALE_FROM_OLD_VERSION.txt
+
+/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/Resources/STALE_FOLDER:
+total 8
+-rw-rw-rw-  1 runner  staff  2 Dec 15 12:33 STALE.txt
+pass  (setup) the planted copy is there: version 0.0.1, owner runner:staff, world-writable, quarantined, with stale files
+
+==== BEFORE: a wrong-case vendor folder and stray copies in misspelled places (master BR03)
+this volume is case-INsensitive
+pass  (setup) the vendor folder is now spelled RecordMixDie
+$ ls -la /Library/Audio/Plug-Ins/VST3
+total 0
+drwxr-xr-x  5 root  wheel  160 Dec 15 12:33 .
+drwxr-xr-x  7 root  wheel  224 Dec 15 12:33 ..
+drwxr-xr-x  3 root  wheel   96 Dec 15 12:33 Record Mix Die
+drwxr-xr-x  3 root  wheel   96 Dec 15 12:33 RecordMixDie
+drwxr-xr-x  3 root  wheel   96 Dec 15 12:33 ROCK-MATE.vst3
+pass  (setup) stray copies planted
+
+==== INSTALL 1: sudo installer -pkg <package> -target /   (over the planted copy)
+$ sudo installer -pkg dist/RECORDMIXDIE_ROCK-MATE_0.1.0_macOS_Universal_STUB_ENGINE_ROUTE_TEST.pkg -target / -verbose
+installer: Package name is RECORDMIXDIE_ROCK-MATE_0.1.0_macOS_Universal_STUB_ENGINE_ROUTE_TEST
+installer: Installing at base path /
+installer: Preparing for installation….....
+installer: Preparing the disk….....
+installer: Preparing RECORDMIXDIE_ROCK-MATE_0.1.0_macOS_Universal_STUB_ENGINE_ROUTE_TEST….....
+installer: Waiting for other installations to complete….....
+installer: Configuring the installation….....
+installer: 	
+#
+installer: Running package scripts….....
+#
+installer: Running package scripts….....
+#
+installer: Running package scripts….....
+#
+installer: Running package scripts….....
+installer: Validating packages….....
+#
+installer: 	
+installer: Finishing the Installation….....
+installer: 	
+#
+installer: The software was successfully installed......
+installer: The install was successful.
+pass  installer finished without error
+
+==== AFTER INSTALL 1: the package scripts' log (/Library/Logs/RECORDMIXDIE/ROCK-MATE install.log)
+2026-12-15 12:33:58 preinstall started (installer target: /)
+2026-12-15 12:33:58 renamed the vendor folder "RecordMixDie" to RECORDMIXDIE
+2026-12-15 12:33:58 removed the previous copy at /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3 (version 0.0.1)
+2026-12-15 12:33:58 removed a stray copy in a misspelled vendor folder: /Library/Audio/Plug-Ins/VST3/Record Mix Die/ROCK-MATE.vst3
+2026-12-15 12:33:58 removed the empty misspelled vendor folder: /Library/Audio/Plug-Ins/VST3/Record Mix Die
+2026-12-15 12:33:58 removed a stray copy directly in the VST3 folder: /Library/Audio/Plug-Ins/VST3/ROCK-MATE.vst3
+2026-12-15 12:33:58 preinstall finished
+2026-12-15 12:33:58 postinstall started (installer target: /)
+2026-12-15 12:33:58 owner and mode: bundle root:wheel drwxr-xr-x; binary root:wheel -rwxr-xr-x
+2026-12-15 12:33:58 quarantine: none on the bundle
+2026-12-15 12:34:00 verify: OK (codesign exit 0): the installed bundle verifies (--deep --strict)
+2026-12-15 12:34:00 path taken: ARRIVED SEALED. The bundle verified as installed; nothing was signed on this Mac.
+2026-12-15 12:34:00 binary: Mach-O universal binary with 2 architectures: [x86_64:Mach-O 64-bit bundle x86_64] [arm64] /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/MacOS/ROCK-MATE (for architecture x86_64):	Mach-O 64-bit bundle x86_64 /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/MacOS/ROCK-MATE (for architecture arm64):	Mach-O 64-bit bundle arm64 ; this Mac: x86_64; macOS 15.8.3
+2026-12-15 12:34:00 engine: STUB, editor: FULL, engine source: STUB
+2026-12-15 12:34:00 vendor folder as named on disk: RECORDMIXDIE 
+2026-12-15 12:34:00 postinstall finished: OK (0 errors)
+pass  the postinstall ran
+pass  the bundle arrived sealed and the postinstall signed nothing (its log says: path taken: ARRIVED SEALED)
+pass  the postinstall verified the installed bundle (its log says: verify: OK)
+pass  the install log holds no RE-SIGN FAILED line
+pass  the install log holds no ERROR line
+pass  the postinstall's last line is: postinstall finished: OK (0 errors)
+pass  the preinstall removed the older copy (version 0.0.1)
+pass  the postinstall found no other copy of the plug-in
+pass  the vendor folder is spelled exactly RECORDMIXDIE after installing (RECORDMIXDIE )
+pass  the preinstall renamed RecordMixDie to RECORDMIXDIE
+pass  the stray copy in "Record Mix Die" and the then-empty folder are gone
+pass  the stray copy directly in the VST3 folder is gone
+
+==== AFTER INSTALL 1: place, owner, permissions
+pass  the bundle is at /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3
+$ ls -ld /Library/Audio/Plug-Ins /Library/Audio/Plug-Ins/VST3 /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3
+drwxr-xr-x  7 root  wheel  224 Dec 15 12:33 /Library/Audio/Plug-Ins
+drwxr-xr-x  3 root  wheel   96 Dec 15 12:33 /Library/Audio/Plug-Ins/VST3
+drwxr-xr-x  3 root  wheel   96 Dec 15 12:33 /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE
+drwxr-xr-x  3 root  wheel   96 Dec 15 12:33 /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3
+$ ls -lR /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3
+total 0
+drwxr-xr-x  7 root  wheel  224 Dec 15 12:26 Contents
+
+/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents:
+total 16
+drwxr-xr-x  3 root  wheel   96 Dec 15 12:26 _CodeSignature
+-rw-r--r--  1 root  wheel  807 Dec 15 12:33 Info.plist
+drwxr-xr-x  3 root  wheel   96 Dec 15 12:33 MacOS
+-rw-r--r--  1 root  wheel    8 Dec 15 12:26 PkgInfo
+drwxr-xr-x  8 root  wheel  256 Dec 15 12:33 Resources
+
+/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/_CodeSignature:
+total 8
+-rw-r--r--  1 root  wheel  3624 Dec 15 12:33 CodeResources
+
+/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/MacOS:
+total 18304
+-rwxr-xr-x  1 root  wheel  9368032 Dec 15 12:33 ROCK-MATE
+
+/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/Resources:
+total 64
+-rw-r--r--  1 root  wheel     5 Dec 15 12:23 EDITOR.txt
+-rw-r--r--  1 root  wheel   686 Dec 15 12:33 ENGINE_SOURCE.txt
+-rw-r--r--  1 root  wheel     5 Dec 15 12:23 ENGINE.txt
+-rw-r--r--  1 root  wheel  1365 Dec 15 12:26 moduleinfo.json
+-rw-r--r--  1 root  wheel  4388 Dec 15 12:23 OFL-archivo.txt
+-rw-r--r--  1 root  wheel  4456 Dec 15 12:23 OFL-ibmplexmono.txt
+pass  every file and folder of the bundle is owned by root:wheel
+pass  nothing in the bundle is writable by group or others
+pass  every file is readable and every folder searchable by any user
+pass  the binary's mode is rwxr-xr-x (-rwxr-xr-x root:wheel)
+pass  the vendor folder can be entered by any user (drwxr-xr-x root:wheel)
+pass  the binary can be read without privileges
+
+==== AFTER INSTALL 1: nothing left over, no quarantine
+pass  no file of the previous copy is left inside the bundle
+$ xattr -lr "/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3"   (extended attributes; nothing below means none)
+pass  no com.apple.quarantine attribute anywhere in the bundle
+note  the bundle has no extended attributes at all
+
+==== AFTER INSTALL 1: structure
+pass  has Contents/Info.plist
+pass  has Contents/PkgInfo
+pass  has Contents/MacOS/ROCK-MATE
+pass  has Contents/Resources/moduleinfo.json
+pass  has Contents/Resources/ENGINE.txt
+pass  has Contents/Resources/EDITOR.txt
+pass  has Contents/Resources/ENGINE_SOURCE.txt
+pass  has Contents/Resources/OFL-archivo.txt
+pass  has Contents/Resources/OFL-ibmplexmono.txt
+pass  has Contents/_CodeSignature/CodeResources
+pass  PkgInfo reads BNDL???? ("BNDL????")
+files: ./Info.plist ./MacOS/ROCK-MATE ./PkgInfo ./Resources/EDITOR.txt ./Resources/ENGINE.txt ./Resources/ENGINE_SOURCE.txt ./Resources/OFL-archivo.txt ./Resources/OFL-ibmplexmono.txt ./Resources/moduleinfo.json ./_CodeSignature/CodeResources 
+pass  Contents/MacOS holds exactly one file
+engine: STUB  editor: FULL  engine source: STUB
+$ diff -r -x ROCK-MATE -x _CodeSignature /var/folders/kv/x00mssp103lc4kl5y1j8gn_h0000gn/T/tmp.ND3qGxIL7C/expanded/Payload/ROCK-MATE.vst3 /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3
+pass  every installed file outside the binary and the seal equals the package's payload byte for byte
+note  the installed binary is byte-identical to the payload's (the postinstall's re-seal reproduced the same signature)
+pass  the installed binary's Mach-O UUIDs are the payload's (8570896A-131A-367C-8B57-62E410B480F4 (arm64) E6583F84-1579-3BE4-9939-6DC921BB6AB3 (x86_64) )
+
+==== AFTER INSTALL 1: Info.plist
+$ plutil -p /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/Info.plist
+{
+  "CFBundleDisplayName" => "ROCK-MATE"
+  "CFBundleExecutable" => "ROCK-MATE"
+  "CFBundleIconFile" => ""
+  "CFBundleIdentifier" => "com.recordmixdie.rockmate"
+  "CFBundleName" => "ROCK-MATE"
+  "CFBundlePackageType" => "BNDL"
+  "CFBundleShortVersionString" => "0.1.0"
+  "CFBundleSignature" => "????"
+  "CFBundleVersion" => "0.1.0"
+  "NSHighResolutionCapable" => 1
+  "NSHumanReadableCopyright" => ""
+}
+pass  CFBundleExecutable = ROCK-MATE
+pass  CFBundleIdentifier = com.recordmixdie.rockmate
+pass  CFBundleName = ROCK-MATE
+pass  CFBundlePackageType = BNDL
+pass  CFBundleShortVersionString and CFBundleVersion = 0.1.0 (0.1.0, 0.1.0)
+note  Info.plist has no LSMinimumSystemVersion (the Mach-O load commands below carry the minimum)
+
+==== AFTER INSTALL 1: the binary
+$ file /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/MacOS/ROCK-MATE
+/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/MacOS/ROCK-MATE: Mach-O universal binary with 2 architectures: [x86_64:Mach-O 64-bit bundle x86_64] [arm64]
+/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/MacOS/ROCK-MATE (for architecture x86_64):	Mach-O 64-bit bundle x86_64
+/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/MacOS/ROCK-MATE (for architecture arm64):	Mach-O 64-bit bundle arm64
+lipo -archs: x86_64 arm64
+pass  x86_64 (Intel) slice present
+pass  arm64 (Apple silicon) slice present
+x86_64: minimum macOS 11.0; built with SDK 15.5
+pass  x86_64: minimum macOS is 11.0 (got 11.0)
+pass  x86_64: loads on macOS 12 (minimum 11.0 is not above 12.0)
+pass  x86_64: Mach-O file type is BUNDLE (a loadable plug-in)
+$ otool -arch x86_64 -L
+	/System/Library/Frameworks/CoreAudio.framework/Versions/A/CoreAudio (compatibility version 1.0.0, current version 1.0.0)
+	/System/Library/Frameworks/CoreMIDI.framework/Versions/A/CoreMIDI (compatibility version 1.0.0, current version 69.0.0)
+	/System/Library/Frameworks/AudioToolbox.framework/Versions/A/AudioToolbox (compatibility version 1.0.0, current version 1000.0.0)
+	/System/Library/Frameworks/Accelerate.framework/Versions/A/Accelerate (compatibility version 1.0.0, current version 4.0.0)
+	/System/Library/Frameworks/Metal.framework/Versions/A/Metal (compatibility version 1.0.0, current version 368.12.0, weak)
+	/System/Library/Frameworks/MetalKit.framework/Versions/A/MetalKit (compatibility version 1.0.0, current version 168.6.0, weak)
+	/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore (compatibility version 1.2.0, current version 1.11.0)
+	/System/Library/Frameworks/Cocoa.framework/Versions/A/Cocoa (compatibility version 1.0.0, current version 24.0.0)
+	/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation (compatibility version 300.0.0, current version 3502.1.255)
+	/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit (compatibility version 1.0.0, current version 275.0.0)
+	/System/Library/Frameworks/Security.framework/Versions/A/Security (compatibility version 1.0.0, current version 61439.120.27)
+	/System/Library/Frameworks/WebKit.framework/Versions/A/WebKit (compatibility version 1.0.0, current version 621.2.5)
+	/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 1900.180.0)
+	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1351.0.0)
+	/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit (compatibility version 45.0.0, current version 2575.60.5)
+	/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices (compatibility version 1.0.0, current version 65.0.0)
+	/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (compatibility version 150.0.0, current version 3502.1.255)
+	/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics (compatibility version 64.0.0, current version 1889.5.3)
+	/System/Library/Frameworks/CoreImage.framework/Versions/A/CoreImage (compatibility version 1.0.1, current version 6.0.0)
+	/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices (compatibility version 1.0.0, current version 1226.0.0)
+	/System/Library/Frameworks/CoreText.framework/Versions/A/CoreText (compatibility version 1.0.0, current version 844.5.0)
+	/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo (compatibility version 1.2.0, current version 1.5.0)
+	/System/Library/Frameworks/ImageIO.framework/Versions/A/ImageIO (compatibility version 1.0.0, current version 1.0.0)
+	/usr/lib/libobjc.A.dylib (compatibility version 1.0.0, current version 228.0.0)
+pass  x86_64: links only system libraries (24)
+pass  x86_64: exports _GetPluginFactory
+pass  x86_64: exports _bundleEntry
+pass  x86_64: exports _bundleExit
+arm64: minimum macOS 11.0; built with SDK 15.5
+pass  arm64: minimum macOS is 11.0 (got 11.0)
+pass  arm64: loads on macOS 12 (minimum 11.0 is not above 12.0)
+pass  arm64: Mach-O file type is BUNDLE (a loadable plug-in)
+$ otool -arch arm64 -L
+	/System/Library/Frameworks/CoreAudio.framework/Versions/A/CoreAudio (compatibility version 1.0.0, current version 1.0.0)
+	/System/Library/Frameworks/CoreMIDI.framework/Versions/A/CoreMIDI (compatibility version 1.0.0, current version 69.0.0)
+	/System/Library/Frameworks/AudioToolbox.framework/Versions/A/AudioToolbox (compatibility version 1.0.0, current version 1000.0.0)
+	/System/Library/Frameworks/Accelerate.framework/Versions/A/Accelerate (compatibility version 1.0.0, current version 4.0.0)
+	/System/Library/Frameworks/Metal.framework/Versions/A/Metal (compatibility version 1.0.0, current version 368.12.0, weak)
+	/System/Library/Frameworks/MetalKit.framework/Versions/A/MetalKit (compatibility version 1.0.0, current version 168.6.0, weak)
+	/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore (compatibility version 1.2.0, current version 1.11.0)
+	/System/Library/Frameworks/Cocoa.framework/Versions/A/Cocoa (compatibility version 1.0.0, current version 24.0.0)
+	/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation (compatibility version 300.0.0, current version 3502.1.255)
+	/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit (compatibility version 1.0.0, current version 275.0.0)
+	/System/Library/Frameworks/Security.framework/Versions/A/Security (compatibility version 1.0.0, current version 61439.120.27)
+	/System/Library/Frameworks/WebKit.framework/Versions/A/WebKit (compatibility version 1.0.0, current version 621.2.5)
+	/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 1900.180.0)
+	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1351.0.0)
+	/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit (compatibility version 45.0.0, current version 2575.60.5)
+	/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices (compatibility version 1.0.0, current version 65.0.0)
+	/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (compatibility version 150.0.0, current version 3502.1.255)
+	/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics (compatibility version 64.0.0, current version 1889.5.3)
+	/System/Library/Frameworks/CoreImage.framework/Versions/A/CoreImage (compatibility version 1.0.1, current version 6.0.0)
+	/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices (compatibility version 1.0.0, current version 1226.0.0)
+	/System/Library/Frameworks/CoreText.framework/Versions/A/CoreText (compatibility version 1.0.0, current version 844.5.0)
+	/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo (compatibility version 1.2.0, current version 1.5.0)
+	/System/Library/Frameworks/ImageIO.framework/Versions/A/ImageIO (compatibility version 1.0.0, current version 1.0.0)
+	/usr/lib/libobjc.A.dylib (compatibility version 1.0.0, current version 228.0.0)
+pass  arm64: links only system libraries (24)
+pass  arm64: exports _GetPluginFactory
+pass  arm64: exports _bundleEntry
+pass  arm64: exports _bundleExit
+
+==== AFTER INSTALL 1: signature
+$ codesign -dv --verbose=4 /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3
+Executable=/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/MacOS/ROCK-MATE
+Identifier=com.recordmixdie.rockmate
+Format=bundle with Mach-O universal (x86_64 arm64)
+CodeDirectory v=20400 size=37586 flags=0x2(adhoc) hashes=1168+3 location=embedded
+VersionPlatform=1
+VersionMin=720896
+VersionSDK=984320
+Hash type=sha256 size=32
+CandidateCDHash sha256=8f4e547b1f62b88bbf3ed0dba8fe396ee76c736d
+CandidateCDHashFull sha256=8f4e547b1f62b88bbf3ed0dba8fe396ee76c736df11efc9056b2e2cb67bbff5a
+Hash choices=sha256
+CMSDigest=8f4e547b1f62b88bbf3ed0dba8fe396ee76c736df11efc9056b2e2cb67bbff5a
+CMSDigestType=2
+Executable Segment base=0
+Executable Segment limit=3723264
+Executable Segment flags=0x0
+Page size=4096
+CDHash=8f4e547b1f62b88bbf3ed0dba8fe396ee76c736d
+Signature=adhoc
+Info.plist entries=11
+TeamIdentifier=not set
+Sealed Resources version=2 rules=13 files=6
+Internal requirements count=0 size=12
+pass  the bundle's signature is ad hoc (no Developer ID; not notarised)
+pass  signing identifier is com.recordmixdie.rockmate
+pass  the bundle carries a resource seal (bundle-level signature, not only the linker's per-binary one)
+$ codesign --verify --deep --strict --verbose=2 /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3
+/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3: valid on disk
+/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3: satisfies its Designated Requirement
+pass  codesign --verify --deep --strict accepts the installed bundle
+pass  x86_64: slice signature verifies
+pass  arm64: slice signature verifies
+$ spctl --assess --type install <package>   (information only: an unsigned package is expected to be rejected by Gatekeeper's assessment)
+dist/RECORDMIXDIE_ROCK-MATE_0.1.0_macOS_Universal_STUB_ENGINE_ROUTE_TEST.pkg: rejected
+source=no usable signature
+
+==== AFTER INSTALL 1: category (moduleinfo.json as installed)
+$ cat /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/Resources/moduleinfo.json
+{
+  "Name": "ROCK-MATE",
+  "Version": "0.1.0",
+  "Factory Info": {
+    "Vendor": "RECORDMIXDIE",
+    "URL": "",
+    "E-Mail": "",
+    "Flags": {
+      "Unicode": true,
+      "Classes Discardable": false,
+      "Component Non Discardable": false,
+    },
+  },
+  "Classes": [
+    {
+      "CID": "ABCDEF019182FAEB526D6478526B6D74",
+      "Category": "Audio Module Class",
+      "Name": "ROCK-MATE",
+      "Vendor": "RECORDMIXDIE",
+      "Version": "0.1.0",
+      "SDKVersion": "VST 3.7.12",
+      "Sub Categories": [
+        "Instrument",
+        "Drum",
+      ],
+      "Class Flags": 2,
+      "Cardinality": 2147483647,
+      "Snapshots": [
+      ],
+    },
+    {
+      "CID": "ABCDEF011234ABCD526D6478526B6D74",
+      "Category": "Component Controller Class",
+      "Name": "ROCK-MATE",
+      "Vendor": "RECORDMIXDIE",
+      "Version": "0.1.0",
+      "SDKVersion": "VST 3.7.12",
+      "Sub Categories": [
+        "Instrument",
+        "Drum",
+      ],
+      "Class Flags": 2,
+      "Cardinality": 2147483647,
+      "Snapshots": [
+      ],
+    },
+    {
+      "CID": "ABCDEF01C0DEF00D526D6478526B6D74",
+      "Category": "Plugin Compatibility Class",
+      "Name": "ROCK-MATE",
+      "Vendor": "RECORDMIXDIE",
+      "Version": "0.1.0",
+      "SDKVersion": "VST 3.7.12",
+      "Class Flags": 0,
+      "Cardinality": 2147483647,
+      "Snapshots": [
+      ],
+    },
+  ],
+}
+pass  installed moduleinfo.json: has an Audio Module Class
+pass  installed moduleinfo.json: the audio class is named ROCK-MATE
+pass  installed moduleinfo.json: vendor RECORDMIXDIE
+pass  installed moduleinfo.json: sub-categories Instrument, Drum (an INSTRUMENT, not an effect)
+pass  installed moduleinfo.json: not categorised as Fx
+pass  installed moduleinfo.json: class version 0.1.0
+
+==== AFTER INSTALL 1: receipt and other copies
+$ pkgutil --pkg-info com.recordmixdie.rockmate.vst3.pkg
+package-id: com.recordmixdie.rockmate.vst3.pkg
+version: 0.1.0
+volume: /
+location: Library/Audio/Plug-Ins/VST3/RECORDMIXDIE
+install-time: 1797338040
+pass  receipt com.recordmixdie.rockmate.vst3.pkg, version 0.1.0
+pass  receipt location /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE
+pass  the receipt lists ROCK-MATE.vst3/Contents/MacOS/ROCK-MATE
+$ find /Library/Audio/Plug-Ins ~/Library/Audio/Plug-Ins -name 'ROCK-MATE*.vst3'   (every copy a host could scan)
+/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3
+pass  exactly one copy exists where hosts look, and it is the installed one
+
+==== AFTER INSTALL 1: loading the INSTALLED bundle (JUCE's VST3 manifest helper opens it and queries its factory)
+helper: /Users/runner/work/ROCK-MATE/ROCK-MATE/build/juce_vst3_helper (x86_64 arm64)
+$ arch -x86_64 juce_vst3_helper -create -version 0.1.0 -path "/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3" -output moduleinfo.x86_64.json
+pass  x86_64: the installed bundle loaded in a x86_64 process and its factory answered
+x86_64 reports: name ROCK-MATE, vendor RECORDMIXDIE, version 0.1.0, SDK VST3.7.12, sub-categories "Instrument","Drum",
+pass  x86_64 slice, as loaded: has an Audio Module Class
+pass  x86_64 slice, as loaded: the audio class is named ROCK-MATE
+pass  x86_64 slice, as loaded: vendor RECORDMIXDIE
+pass  x86_64 slice, as loaded: sub-categories Instrument, Drum (an INSTRUMENT, not an effect)
+pass  x86_64 slice, as loaded: not categorised as Fx
+pass  x86_64 slice, as loaded: class version 0.1.0
+pass  x86_64: what the loaded slice reports equals the installed moduleinfo.json
+note  arm64: this machine is x86_64; the arm64 slice was compiled and is inspected above (lipo, otool, nm, codesign) but NOT executed here
+
+==== AFTER INSTALL 1: pluginval (strictness 8) on the INSTALLED copy
+pluginval: pluginval - 1.0.4 (x86_64 arm64)
+$ pluginval --strictness-level 8 --validate-in-process --timeout-ms 300000 --validate "/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3"   (full log: pluginval-installed-x86_64.txt)
+Started validating: /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3
+Num plugins found: 1
+Testing plugin: VST3-ROCK-MATE-59df7f48-9c12a986
+SUCCESS
+... 25 test groups completed; last line: SUCCESS
+pass  pluginval (x86_64, strictness 8) passed on the installed copy (exit 0)
+
+==== INSTALL 2: the installed copy is spoiled, then the package is installed again from a QUARANTINED copy of the file
+pass  (setup) the spoiled copy no longer verifies (a file was added inside the seal)
+$ xattr -l /var/folders/kv/x00mssp103lc4kl5y1j8gn_h0000gn/T/tmp.ND3qGxIL7C/downloaded.pkg
+com.apple.quarantine: 0083;00000000;Safari;
+$ sudo installer -pkg /var/folders/kv/x00mssp103lc4kl5y1j8gn_h0000gn/T/tmp.ND3qGxIL7C/downloaded.pkg -target / -verbose
+installer: Package name is downloaded
+installer: Upgrading at base path /
+installer: Preparing for installation….....
+installer: Preparing the disk….....
+installer: Preparing downloaded….....
+installer: Waiting for other installations to complete….....
+installer: Configuring the installation….....
+installer: 	
+#
+installer: Running package scripts….....
+#
+installer: Running package scripts….....
+#
+installer: Running package scripts….....
+installer: Validating packages….....
+#
+installer: 	
+installer: Finishing the Installation….....
+installer: 	
+#
+installer: The software was successfully installed......
+installer: The upgrade was successful.
+pass  the second installation finished without error
+
+==== AFTER INSTALL 2: the package scripts' log (/Library/Logs/RECORDMIXDIE/ROCK-MATE install.log)
+2026-12-15 12:34:49 preinstall started (installer target: /)
+2026-12-15 12:34:50 vendor folder: /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE
+2026-12-15 12:34:50 removed the previous copy at /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3 (version 0.1.0)
+2026-12-15 12:34:50 preinstall finished
+2026-12-15 12:34:50 postinstall started (installer target: /)
+2026-12-15 12:34:50 owner and mode: bundle root:wheel drwxr-xr-x; binary root:wheel -rwxr-xr-x
+2026-12-15 12:34:50 quarantine: none on the bundle
+2026-12-15 12:34:51 verify: OK (codesign exit 0): the installed bundle verifies (--deep --strict)
+2026-12-15 12:34:51 path taken: ARRIVED SEALED. The bundle verified as installed; nothing was signed on this Mac.
+2026-12-15 12:34:51 binary: Mach-O universal binary with 2 architectures: [x86_64:Mach-O 64-bit bundle x86_64] [arm64] /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/MacOS/ROCK-MATE (for architecture x86_64):	Mach-O 64-bit bundle x86_64 /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/MacOS/ROCK-MATE (for architecture arm64):	Mach-O 64-bit bundle arm64 ; this Mac: x86_64; macOS 15.8.3
+2026-12-15 12:34:51 engine: STUB, editor: FULL, engine source: STUB
+2026-12-15 12:34:51 vendor folder as named on disk: RECORDMIXDIE 
+2026-12-15 12:34:51 postinstall finished: OK (0 errors)
+pass  the postinstall ran
+pass  the bundle arrived sealed and the postinstall signed nothing (its log says: path taken: ARRIVED SEALED)
+pass  the postinstall verified the installed bundle (its log says: verify: OK)
+pass  the install log holds no RE-SIGN FAILED line
+pass  the install log holds no ERROR line
+pass  the postinstall's last line is: postinstall finished: OK (0 errors)
+pass  the preinstall removed the previous copy (version 0.1.0)
+
+==== AFTER INSTALL 2: place, owner, permissions
+pass  the bundle is at /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3
+$ ls -ld /Library/Audio/Plug-Ins /Library/Audio/Plug-Ins/VST3 /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3
+drwxr-xr-x  7 root  wheel  224 Dec 15 12:33 /Library/Audio/Plug-Ins
+drwxr-xr-x  3 root  wheel   96 Dec 15 12:34 /Library/Audio/Plug-Ins/VST3
+drwxr-xr-x  3 root  wheel   96 Dec 15 12:34 /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE
+drwxr-xr-x  3 root  wheel   96 Dec 15 12:34 /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3
+$ ls -lR /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3
+total 0
+drwxr-xr-x  7 root  wheel  224 Dec 15 12:26 Contents
+
+/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents:
+total 16
+drwxr-xr-x  3 root  wheel   96 Dec 15 12:26 _CodeSignature
+-rw-r--r--  1 root  wheel  807 Dec 15 12:33 Info.plist
+drwxr-xr-x  3 root  wheel   96 Dec 15 12:33 MacOS
+-rw-r--r--  1 root  wheel    8 Dec 15 12:26 PkgInfo
+drwxr-xr-x  8 root  wheel  256 Dec 15 12:33 Resources
+
+/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/_CodeSignature:
+total 8
+-rw-r--r--  1 root  wheel  3624 Dec 15 12:33 CodeResources
+
+/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/MacOS:
+total 18304
+-rwxr-xr-x  1 root  wheel  9368032 Dec 15 12:33 ROCK-MATE
+
+/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/Resources:
+total 64
+-rw-r--r--  1 root  wheel     5 Dec 15 12:23 EDITOR.txt
+-rw-r--r--  1 root  wheel   686 Dec 15 12:33 ENGINE_SOURCE.txt
+-rw-r--r--  1 root  wheel     5 Dec 15 12:23 ENGINE.txt
+-rw-r--r--  1 root  wheel  1365 Dec 15 12:26 moduleinfo.json
+-rw-r--r--  1 root  wheel  4388 Dec 15 12:23 OFL-archivo.txt
+-rw-r--r--  1 root  wheel  4456 Dec 15 12:23 OFL-ibmplexmono.txt
+pass  every file and folder of the bundle is owned by root:wheel
+pass  nothing in the bundle is writable by group or others
+pass  every file is readable and every folder searchable by any user
+pass  the binary's mode is rwxr-xr-x (-rwxr-xr-x root:wheel)
+pass  the vendor folder can be entered by any user (drwxr-xr-x root:wheel)
+pass  the binary can be read without privileges
+
+==== AFTER INSTALL 2: nothing left over, no quarantine
+pass  no file of the previous copy is left inside the bundle
+$ xattr -lr "/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3"   (extended attributes; nothing below means none)
+pass  no com.apple.quarantine attribute anywhere in the bundle
+note  the bundle has no extended attributes at all
+
+==== AFTER INSTALL 2: structure
+pass  has Contents/Info.plist
+pass  has Contents/PkgInfo
+pass  has Contents/MacOS/ROCK-MATE
+pass  has Contents/Resources/moduleinfo.json
+pass  has Contents/Resources/ENGINE.txt
+pass  has Contents/Resources/EDITOR.txt
+pass  has Contents/Resources/ENGINE_SOURCE.txt
+pass  has Contents/Resources/OFL-archivo.txt
+pass  has Contents/Resources/OFL-ibmplexmono.txt
+pass  has Contents/_CodeSignature/CodeResources
+pass  PkgInfo reads BNDL???? ("BNDL????")
+files: ./Info.plist ./MacOS/ROCK-MATE ./PkgInfo ./Resources/EDITOR.txt ./Resources/ENGINE.txt ./Resources/ENGINE_SOURCE.txt ./Resources/OFL-archivo.txt ./Resources/OFL-ibmplexmono.txt ./Resources/moduleinfo.json ./_CodeSignature/CodeResources 
+pass  Contents/MacOS holds exactly one file
+engine: STUB  editor: FULL  engine source: STUB
+$ diff -r -x ROCK-MATE -x _CodeSignature /var/folders/kv/x00mssp103lc4kl5y1j8gn_h0000gn/T/tmp.ND3qGxIL7C/expanded/Payload/ROCK-MATE.vst3 /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3
+pass  every installed file outside the binary and the seal equals the package's payload byte for byte
+note  the installed binary is byte-identical to the payload's (the postinstall's re-seal reproduced the same signature)
+pass  the installed binary's Mach-O UUIDs are the payload's (8570896A-131A-367C-8B57-62E410B480F4 (arm64) E6583F84-1579-3BE4-9939-6DC921BB6AB3 (x86_64) )
+
+==== AFTER INSTALL 2: Info.plist
+$ plutil -p /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/Info.plist
+{
+  "CFBundleDisplayName" => "ROCK-MATE"
+  "CFBundleExecutable" => "ROCK-MATE"
+  "CFBundleIconFile" => ""
+  "CFBundleIdentifier" => "com.recordmixdie.rockmate"
+  "CFBundleName" => "ROCK-MATE"
+  "CFBundlePackageType" => "BNDL"
+  "CFBundleShortVersionString" => "0.1.0"
+  "CFBundleSignature" => "????"
+  "CFBundleVersion" => "0.1.0"
+  "NSHighResolutionCapable" => 1
+  "NSHumanReadableCopyright" => ""
+}
+pass  CFBundleExecutable = ROCK-MATE
+pass  CFBundleIdentifier = com.recordmixdie.rockmate
+pass  CFBundleName = ROCK-MATE
+pass  CFBundlePackageType = BNDL
+pass  CFBundleShortVersionString and CFBundleVersion = 0.1.0 (0.1.0, 0.1.0)
+note  Info.plist has no LSMinimumSystemVersion (the Mach-O load commands below carry the minimum)
+
+==== AFTER INSTALL 2: the binary
+$ file /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/MacOS/ROCK-MATE
+/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/MacOS/ROCK-MATE: Mach-O universal binary with 2 architectures: [x86_64:Mach-O 64-bit bundle x86_64] [arm64]
+/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/MacOS/ROCK-MATE (for architecture x86_64):	Mach-O 64-bit bundle x86_64
+/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/MacOS/ROCK-MATE (for architecture arm64):	Mach-O 64-bit bundle arm64
+lipo -archs: x86_64 arm64
+pass  x86_64 (Intel) slice present
+pass  arm64 (Apple silicon) slice present
+x86_64: minimum macOS 11.0; built with SDK 15.5
+pass  x86_64: minimum macOS is 11.0 (got 11.0)
+pass  x86_64: loads on macOS 12 (minimum 11.0 is not above 12.0)
+pass  x86_64: Mach-O file type is BUNDLE (a loadable plug-in)
+$ otool -arch x86_64 -L
+	/System/Library/Frameworks/CoreAudio.framework/Versions/A/CoreAudio (compatibility version 1.0.0, current version 1.0.0)
+	/System/Library/Frameworks/CoreMIDI.framework/Versions/A/CoreMIDI (compatibility version 1.0.0, current version 69.0.0)
+	/System/Library/Frameworks/AudioToolbox.framework/Versions/A/AudioToolbox (compatibility version 1.0.0, current version 1000.0.0)
+	/System/Library/Frameworks/Accelerate.framework/Versions/A/Accelerate (compatibility version 1.0.0, current version 4.0.0)
+	/System/Library/Frameworks/Metal.framework/Versions/A/Metal (compatibility version 1.0.0, current version 368.12.0, weak)
+	/System/Library/Frameworks/MetalKit.framework/Versions/A/MetalKit (compatibility version 1.0.0, current version 168.6.0, weak)
+	/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore (compatibility version 1.2.0, current version 1.11.0)
+	/System/Library/Frameworks/Cocoa.framework/Versions/A/Cocoa (compatibility version 1.0.0, current version 24.0.0)
+	/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation (compatibility version 300.0.0, current version 3502.1.255)
+	/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit (compatibility version 1.0.0, current version 275.0.0)
+	/System/Library/Frameworks/Security.framework/Versions/A/Security (compatibility version 1.0.0, current version 61439.120.27)
+	/System/Library/Frameworks/WebKit.framework/Versions/A/WebKit (compatibility version 1.0.0, current version 621.2.5)
+	/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 1900.180.0)
+	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1351.0.0)
+	/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit (compatibility version 45.0.0, current version 2575.60.5)
+	/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices (compatibility version 1.0.0, current version 65.0.0)
+	/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (compatibility version 150.0.0, current version 3502.1.255)
+	/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics (compatibility version 64.0.0, current version 1889.5.3)
+	/System/Library/Frameworks/CoreImage.framework/Versions/A/CoreImage (compatibility version 1.0.1, current version 6.0.0)
+	/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices (compatibility version 1.0.0, current version 1226.0.0)
+	/System/Library/Frameworks/CoreText.framework/Versions/A/CoreText (compatibility version 1.0.0, current version 844.5.0)
+	/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo (compatibility version 1.2.0, current version 1.5.0)
+	/System/Library/Frameworks/ImageIO.framework/Versions/A/ImageIO (compatibility version 1.0.0, current version 1.0.0)
+	/usr/lib/libobjc.A.dylib (compatibility version 1.0.0, current version 228.0.0)
+pass  x86_64: links only system libraries (24)
+pass  x86_64: exports _GetPluginFactory
+pass  x86_64: exports _bundleEntry
+pass  x86_64: exports _bundleExit
+arm64: minimum macOS 11.0; built with SDK 15.5
+pass  arm64: minimum macOS is 11.0 (got 11.0)
+pass  arm64: loads on macOS 12 (minimum 11.0 is not above 12.0)
+pass  arm64: Mach-O file type is BUNDLE (a loadable plug-in)
+$ otool -arch arm64 -L
+	/System/Library/Frameworks/CoreAudio.framework/Versions/A/CoreAudio (compatibility version 1.0.0, current version 1.0.0)
+	/System/Library/Frameworks/CoreMIDI.framework/Versions/A/CoreMIDI (compatibility version 1.0.0, current version 69.0.0)
+	/System/Library/Frameworks/AudioToolbox.framework/Versions/A/AudioToolbox (compatibility version 1.0.0, current version 1000.0.0)
+	/System/Library/Frameworks/Accelerate.framework/Versions/A/Accelerate (compatibility version 1.0.0, current version 4.0.0)
+	/System/Library/Frameworks/Metal.framework/Versions/A/Metal (compatibility version 1.0.0, current version 368.12.0, weak)
+	/System/Library/Frameworks/MetalKit.framework/Versions/A/MetalKit (compatibility version 1.0.0, current version 168.6.0, weak)
+	/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore (compatibility version 1.2.0, current version 1.11.0)
+	/System/Library/Frameworks/Cocoa.framework/Versions/A/Cocoa (compatibility version 1.0.0, current version 24.0.0)
+	/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation (compatibility version 300.0.0, current version 3502.1.255)
+	/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit (compatibility version 1.0.0, current version 275.0.0)
+	/System/Library/Frameworks/Security.framework/Versions/A/Security (compatibility version 1.0.0, current version 61439.120.27)
+	/System/Library/Frameworks/WebKit.framework/Versions/A/WebKit (compatibility version 1.0.0, current version 621.2.5)
+	/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 1900.180.0)
+	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1351.0.0)
+	/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit (compatibility version 45.0.0, current version 2575.60.5)
+	/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices (compatibility version 1.0.0, current version 65.0.0)
+	/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (compatibility version 150.0.0, current version 3502.1.255)
+	/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics (compatibility version 64.0.0, current version 1889.5.3)
+	/System/Library/Frameworks/CoreImage.framework/Versions/A/CoreImage (compatibility version 1.0.1, current version 6.0.0)
+	/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices (compatibility version 1.0.0, current version 1226.0.0)
+	/System/Library/Frameworks/CoreText.framework/Versions/A/CoreText (compatibility version 1.0.0, current version 844.5.0)
+	/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo (compatibility version 1.2.0, current version 1.5.0)
+	/System/Library/Frameworks/ImageIO.framework/Versions/A/ImageIO (compatibility version 1.0.0, current version 1.0.0)
+	/usr/lib/libobjc.A.dylib (compatibility version 1.0.0, current version 228.0.0)
+pass  arm64: links only system libraries (24)
+pass  arm64: exports _GetPluginFactory
+pass  arm64: exports _bundleEntry
+pass  arm64: exports _bundleExit
+
+==== AFTER INSTALL 2: signature
+$ codesign -dv --verbose=4 /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3
+Executable=/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/MacOS/ROCK-MATE
+Identifier=com.recordmixdie.rockmate
+Format=bundle with Mach-O universal (x86_64 arm64)
+CodeDirectory v=20400 size=37586 flags=0x2(adhoc) hashes=1168+3 location=embedded
+VersionPlatform=1
+VersionMin=720896
+VersionSDK=984320
+Hash type=sha256 size=32
+CandidateCDHash sha256=8f4e547b1f62b88bbf3ed0dba8fe396ee76c736d
+CandidateCDHashFull sha256=8f4e547b1f62b88bbf3ed0dba8fe396ee76c736df11efc9056b2e2cb67bbff5a
+Hash choices=sha256
+CMSDigest=8f4e547b1f62b88bbf3ed0dba8fe396ee76c736df11efc9056b2e2cb67bbff5a
+CMSDigestType=2
+Executable Segment base=0
+Executable Segment limit=3723264
+Executable Segment flags=0x0
+Page size=4096
+CDHash=8f4e547b1f62b88bbf3ed0dba8fe396ee76c736d
+Signature=adhoc
+Info.plist entries=11
+TeamIdentifier=not set
+Sealed Resources version=2 rules=13 files=6
+Internal requirements count=0 size=12
+pass  the bundle's signature is ad hoc (no Developer ID; not notarised)
+pass  signing identifier is com.recordmixdie.rockmate
+pass  the bundle carries a resource seal (bundle-level signature, not only the linker's per-binary one)
+$ codesign --verify --deep --strict --verbose=2 /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3
+/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3: valid on disk
+/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3: satisfies its Designated Requirement
+pass  codesign --verify --deep --strict accepts the installed bundle
+pass  x86_64: slice signature verifies
+pass  arm64: slice signature verifies
+$ spctl --assess --type install <package>   (information only: an unsigned package is expected to be rejected by Gatekeeper's assessment)
+dist/RECORDMIXDIE_ROCK-MATE_0.1.0_macOS_Universal_STUB_ENGINE_ROUTE_TEST.pkg: rejected
+source=no usable signature
+
+==== AFTER INSTALL 2: category (moduleinfo.json as installed)
+$ cat /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3/Contents/Resources/moduleinfo.json
+{
+  "Name": "ROCK-MATE",
+  "Version": "0.1.0",
+  "Factory Info": {
+    "Vendor": "RECORDMIXDIE",
+    "URL": "",
+    "E-Mail": "",
+    "Flags": {
+      "Unicode": true,
+      "Classes Discardable": false,
+      "Component Non Discardable": false,
+    },
+  },
+  "Classes": [
+    {
+      "CID": "ABCDEF019182FAEB526D6478526B6D74",
+      "Category": "Audio Module Class",
+      "Name": "ROCK-MATE",
+      "Vendor": "RECORDMIXDIE",
+      "Version": "0.1.0",
+      "SDKVersion": "VST 3.7.12",
+      "Sub Categories": [
+        "Instrument",
+        "Drum",
+      ],
+      "Class Flags": 2,
+      "Cardinality": 2147483647,
+      "Snapshots": [
+      ],
+    },
+    {
+      "CID": "ABCDEF011234ABCD526D6478526B6D74",
+      "Category": "Component Controller Class",
+      "Name": "ROCK-MATE",
+      "Vendor": "RECORDMIXDIE",
+      "Version": "0.1.0",
+      "SDKVersion": "VST 3.7.12",
+      "Sub Categories": [
+        "Instrument",
+        "Drum",
+      ],
+      "Class Flags": 2,
+      "Cardinality": 2147483647,
+      "Snapshots": [
+      ],
+    },
+    {
+      "CID": "ABCDEF01C0DEF00D526D6478526B6D74",
+      "Category": "Plugin Compatibility Class",
+      "Name": "ROCK-MATE",
+      "Vendor": "RECORDMIXDIE",
+      "Version": "0.1.0",
+      "SDKVersion": "VST 3.7.12",
+      "Class Flags": 0,
+      "Cardinality": 2147483647,
+      "Snapshots": [
+      ],
+    },
+  ],
+}
+pass  installed moduleinfo.json: has an Audio Module Class
+pass  installed moduleinfo.json: the audio class is named ROCK-MATE
+pass  installed moduleinfo.json: vendor RECORDMIXDIE
+pass  installed moduleinfo.json: sub-categories Instrument, Drum (an INSTRUMENT, not an effect)
+pass  installed moduleinfo.json: not categorised as Fx
+pass  installed moduleinfo.json: class version 0.1.0
+
+==== AFTER INSTALL 2: receipt and other copies
+$ pkgutil --pkg-info com.recordmixdie.rockmate.vst3.pkg
+package-id: com.recordmixdie.rockmate.vst3.pkg
+version: 0.1.0
+volume: /
+location: Library/Audio/Plug-Ins/VST3/RECORDMIXDIE
+install-time: 1797338091
+pass  receipt com.recordmixdie.rockmate.vst3.pkg, version 0.1.0
+pass  receipt location /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE
+pass  the receipt lists ROCK-MATE.vst3/Contents/MacOS/ROCK-MATE
+$ find /Library/Audio/Plug-Ins ~/Library/Audio/Plug-Ins -name 'ROCK-MATE*.vst3'   (every copy a host could scan)
+/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3
+pass  exactly one copy exists where hosts look, and it is the installed one
+
+==== AFTER INSTALL 2: loading the INSTALLED bundle (JUCE's VST3 manifest helper opens it and queries its factory)
+helper: /Users/runner/work/ROCK-MATE/ROCK-MATE/build/juce_vst3_helper (x86_64 arm64)
+$ arch -x86_64 juce_vst3_helper -create -version 0.1.0 -path "/Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3" -output moduleinfo.x86_64.json
+pass  x86_64: the installed bundle loaded in a x86_64 process and its factory answered
+x86_64 reports: name ROCK-MATE, vendor RECORDMIXDIE, version 0.1.0, SDK VST3.7.12, sub-categories "Instrument","Drum",
+pass  x86_64 slice, as loaded: has an Audio Module Class
+pass  x86_64 slice, as loaded: the audio class is named ROCK-MATE
+pass  x86_64 slice, as loaded: vendor RECORDMIXDIE
+pass  x86_64 slice, as loaded: sub-categories Instrument, Drum (an INSTRUMENT, not an effect)
+pass  x86_64 slice, as loaded: not categorised as Fx
+pass  x86_64 slice, as loaded: class version 0.1.0
+pass  x86_64: what the loaded slice reports equals the installed moduleinfo.json
+note  arm64: this machine is x86_64; the arm64 slice was compiled and is inspected above (lipo, otool, nm, codesign) but NOT executed here
+
+(pluginval is not repeated after the second installation: the files are the same as after the first, as checked above)
+
+==== RESULT
+installed: /Library/Audio/Plug-Ins/VST3/RECORDMIXDIE/ROCK-MATE.vst3
+0 check(s) failed
+NOT covered here: Gatekeeper's dialog for a package downloaded in a browser, macOS 12 (the runner is macOS 15), the arm64
+slice running (it was inspected, not executed: the runner is Intel), Ableton Live or any other DAW, and how it sounds.
+
+source commit: 0a615174a740e856494f41ff5d5cab2bd1221020
+run: https://github.com/RECORDMIXDIE/ROCK-MATE/actions/runs/49537024738 (attempt 1)
+ROUTE TEST: engine STUB. NOT FOR THE USER.
