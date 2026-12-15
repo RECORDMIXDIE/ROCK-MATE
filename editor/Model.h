@@ -24,6 +24,7 @@ struct UiModel {
     juce::String presetName;
     bool presetModified = false;
     std::uint32_t saveSerial = 0;
+    bool fromTimer = false;                  // the editor's 60 Hz timer (decorative decays may skip a tick), not a direct call
 
     int idx(int id) const { return shell::stepIndex(id, shell::normToPlain(id, double(norm[id]))); }
     double plain(int id) const { return shell::normToPlain(id, double(norm[id])); }

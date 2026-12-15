@@ -630,6 +630,52 @@ static void clickInner(juce::Component& c, juce::Point<float> innerPt, juce::Mod
     c.mouseUp(mouseAt(c, local, mods));
 }
 
+// ---- the stave box's step strips: from one step to the next, the box changes only within [x - 8, x + 10] of the old and the
+// new step (what StaveBox repaints); every ROM rhythm and seeded random USER patterns (16ths, flags, triplets), at 2x
+static void testStaveStrips()
+{
+    constexpr float S = 2.f;
+    const float bx = ui::face::kBox[3][0], by = ui::face::kBox[3][1];
+    const juce::Rectangle<int> area(int(bx) - 26, int(by) - 16, int(ui::kBoxW) + 30, int(ui::kBoxH) + 20);
+    auto render = [&](const Pattern& p, int step) {
+        juce::Image img(juce::Image::ARGB, int(float(area.getWidth()) * S), int(float(area.getHeight()) * S), true, juce::SoftwareImageType());
+        juce::Graphics g(img);
+        g.addTransform(juce::AffineTransform::translation(float(-area.getX()), float(-area.getY())).scaled(S));
+        ui::StaveDraw d;
+        d.bx = bx; d.by = by; d.pattern = &p; d.letter = 'D'; d.selected = true; d.live = true; d.currentStep = step; d.accents = true;
+        ui::drawStaveBox(g, d);
+        return img;
+    };
+    std::vector<Pattern> pats;
+    for (int r = 0; r < kNumRhythms; ++r) pats.push_back(romPattern(r));
+    juce::Random rnd(4242);
+    for (int k = 0; k < 24; ++k) {
+        Pattern p = romPattern(k % kNumRhythms);
+        for (int v = 0; v < numVoices(); ++v) p.hits[v] = std::uint32_t(rnd.nextInt()) & ((1u << p.length) - 1u);
+        pats.push_back(p);
+    }
+    int outside = 0, pairs = 0;
+    for (const auto& p : pats) {
+        const int n = int(p.length);
+        std::vector<juce::Image> imgs;
+        for (int i = 0; i < n; ++i) imgs.push_back(render(p, i));
+        for (int i = 0; i < n; ++i) {
+            const int j = (i + 1) % n;
+            const float xa = ui::staveStepX(bx, p, i), xb = ui::staveStepX(bx, p, j);
+            const juce::Image::BitmapData da(imgs[size_t(i)], juce::Image::BitmapData::readOnly), db(imgs[size_t(j)], juce::Image::BitmapData::readOnly);
+            for (int y = 0; y < da.height; ++y)
+                for (int x = 0; x < da.width; ++x) {
+                    if (da.getPixelColour(x, y) == db.getPixelColour(x, y)) continue;
+                    const float px = float(area.getX()) + (float(x) + 0.5f) / S;
+                    const bool inA = px >= xa - 8.f && px <= xa + 10.f, inB = px >= xb - 8.f && px <= xb + 10.f;
+                    if (! inA && ! inB) ++outside;
+                }
+            ++pairs;
+        }
+    }
+    CHECK(outside == 0, "stave box: step to step changes stay in the two repainted strips (%d stray pixels over %d step pairs)", outside, pairs);
+}
+
 static void testEditor(const juce::File& dir)
 {
     PresetStore::setDefaultDirectoryForTests(dir);
@@ -906,21 +952,72 @@ struct DirtyCatcher final : juce::CachedComponentImage {
     void releaseResources() override {}
 };
 
+// Wraps the renderer and counts what the editor asks it to do, per painted frame: vector shapes (fills, strokes, lines),
+// text runs, image copies and saved states. Clip tests are answered as JUCE's CoreGraphics context answers them (does the
+// clip's BOUNDING BOX touch the area?), so the components visited, and the work counted, are what a Mac's window does;
+// the pixels are still clipped exactly by the renderer underneath.
+struct CountingContext final : juce::LowLevelGraphicsContext {
+    juce::LowLevelGraphicsContext& in;
+    long vector = 0, text = 0, images = 0, saves = 0;
+    explicit CountingContext(juce::LowLevelGraphicsContext& i) : in(i) {}
+    bool isVectorDevice() const override { return in.isVectorDevice(); }
+    void setOrigin(juce::Point<int> p) override { in.setOrigin(p); }
+    void addTransform(const juce::AffineTransform& t) override { in.addTransform(t); }
+    float getPhysicalPixelScaleFactor() const override { return in.getPhysicalPixelScaleFactor(); }
+    bool clipToRectangle(const juce::Rectangle<int>& r) override { return in.clipToRectangle(r); }
+    bool clipToRectangleList(const juce::RectangleList<int>& r) override { return in.clipToRectangleList(r); }
+    void excludeClipRectangle(const juce::Rectangle<int>& r) override { in.excludeClipRectangle(r); }
+    void clipToPath(const juce::Path& p, const juce::AffineTransform& t) override { in.clipToPath(p, t); }
+    void clipToImageAlpha(const juce::Image& i, const juce::AffineTransform& t) override { in.clipToImageAlpha(i, t); }
+    bool clipRegionIntersects(const juce::Rectangle<int>& r) override { return in.getClipBounds().intersects(r); }
+    juce::Rectangle<int> getClipBounds() const override { return in.getClipBounds(); }
+    bool isClipEmpty() const override { return in.isClipEmpty(); }
+    void saveState() override { ++saves; in.saveState(); }
+    void restoreState() override { in.restoreState(); }
+    void beginTransparencyLayer(float o) override { in.beginTransparencyLayer(o); }
+    void endTransparencyLayer() override { in.endTransparencyLayer(); }
+    void setFill(const juce::FillType& f) override { in.setFill(f); }
+    void setOpacity(float o) override { in.setOpacity(o); }
+    void setInterpolationQuality(juce::Graphics::ResamplingQuality q) override { in.setInterpolationQuality(q); }
+    void fillAll() override { ++vector; in.fillAll(); }
+    void fillRect(const juce::Rectangle<int>& r, bool replace) override { ++vector; in.fillRect(r, replace); }
+    void fillRect(const juce::Rectangle<float>& r) override { ++vector; in.fillRect(r); }
+    void fillRectList(const juce::RectangleList<float>& r) override { ++vector; in.fillRectList(r); }
+    void fillPath(const juce::Path& p, const juce::AffineTransform& t) override { ++vector; in.fillPath(p, t); }
+    void drawRect(const juce::Rectangle<float>& r, float w) override { ++vector; in.drawRect(r, w); }
+    void strokePath(const juce::Path& p, const juce::PathStrokeType& s, const juce::AffineTransform& t) override { ++vector; in.strokePath(p, s, t); }
+    void drawImage(const juce::Image& i, const juce::AffineTransform& t) override { ++images; in.drawImage(i, t); }
+    void drawLine(const juce::Line<float>& l) override { ++vector; in.drawLine(l); }
+    void drawLineWithThickness(const juce::Line<float>& l, float w) override { ++vector; in.drawLineWithThickness(l, w); }
+    void setFont(const juce::Font& f) override { in.setFont(f); }
+    const juce::Font& getFont() override { return in.getFont(); }
+    void drawGlyphs(juce::Span<const juce::uint16> g, juce::Span<const juce::Point<float>> p, const juce::AffineTransform& t) override { ++text; in.drawGlyphs(g, p, t); }
+    std::unique_ptr<juce::ImageType> getPreferredImageTypeForTemporaryImages() const override { return in.getPreferredImageTypeForTemporaryImages(); }
+    void drawRoundedRectangle(const juce::Rectangle<float>& r, float c, float w) override { ++vector; in.drawRoundedRectangle(r, c, w); }
+    void fillRoundedRectangle(const juce::Rectangle<float>& r, float c) override { ++vector; in.fillRoundedRectangle(r, c); }
+    void drawEllipse(const juce::Rectangle<float>& r, float w) override { ++vector; in.drawEllipse(r, w); }
+    void fillEllipse(const juce::Rectangle<float>& r) override { ++vector; in.fillEllipse(r); }
+    uint64_t getFrameId() const override { return in.getFrameId(); }
+};
+
 struct CostRow {
     juce::String name;
     int frames = 0, painted = 0;
     double tickMsSum = 0, paintMsSum = 0, paintMax = 0, dirtyPx = 0, p95 = 0;
     long tickAllocs = 0, paintAllocs = 0;
+    long vector = 0, text = 0, images = 0, saves = 0;
 };
 
 static juce::String costLine(const CostRow& r, double seconds)
 {
     char buf[400];
     const double meanPaint = r.painted > 0 ? r.paintMsSum / r.painted : 0.0;
-    std::snprintf(buf, sizeof(buf), "%-34s %5d/%-4d %8.0f  %7.3f %7.3f %7.3f   %7.2f  %6.2f   %6.2f %%   %5.1f %5.1f",
+    const double pf = r.painted > 0 ? double(r.painted) : 1.0;
+    std::snprintf(buf, sizeof(buf), "%-34s %5d/%-4d %8.0f  %7.3f %7.3f %7.3f   %7.2f  %6.2f   %6.2f %%   %5.1f %5.1f   %6.1f %5.1f %5.1f %5.1f",
                   r.name.toRawUTF8(), r.painted, r.frames, r.painted > 0 ? r.dirtyPx / r.painted : 0.0, meanPaint, r.p95, r.paintMax,
                   r.paintMsSum / seconds, r.tickMsSum / seconds, (r.paintMsSum + r.tickMsSum) / seconds / 10.0,
-                  r.frames > 0 ? double(r.tickAllocs) / r.frames : 0.0, r.painted > 0 ? double(r.paintAllocs) / r.painted : 0.0);
+                  r.frames > 0 ? double(r.tickAllocs) / r.frames : 0.0, r.painted > 0 ? double(r.paintAllocs) / r.painted : 0.0,
+                  double(r.vector) / pf, double(r.text) / pf, double(r.images) / pf, double(r.saves) / pf);
     return buf;
 }
 
@@ -942,7 +1039,7 @@ static void editorCost(const juce::File& outFile, const juce::File& dir, const j
     lines.add("renderer: JUCE software renderer (what the Linux peer uses)");
    #endif
     lines.add("each scenario: 600 frames of 1/60 s (10 s) after 60 warm-up frames; D ROCK BEAT, HOST SYNC 120 BPM; 48 kHz, 400-sample blocks");
-    lines.add("window pt x display scale | frames painted/total | dirty px per painted frame (pt^2) | paint ms per painted frame: mean p95 max | paint ms/s | tick ms/s | one core % | allocations per tick, per painted frame");
+    lines.add("window pt x display scale | frames painted/total | dirty px per painted frame (pt^2) | paint ms per painted frame: mean p95 max | paint ms/s | tick ms/s | one core % | allocations per tick, per painted frame | per painted frame: vector shapes, text runs, image copies, saved states (clip tests answered as CoreGraphics answers them: by the clip's bounding box)");
     auto run = [&](const juce::String& name, int pt, float scale, bool playing, bool inside, bool solo) {
         if (only.isNotEmpty() && ! name.contains(only)) return;
         FakePlayHead ph;
@@ -963,7 +1060,7 @@ static void editorCost(const juce::File& outFile, const juce::File& dir, const j
         host.setCachedComponentImage(catcher);
         if (inside) ed.showView(shell::View::inside);
         if (solo) p->setSoloHeld(true);
-        const int W = int(std::lround(pt * scale));
+        const int W = int(std::lround(float(pt) * scale));
         juce::Image img(juce::Image::ARGB, W, W, true, juce::NativeImageType());
         CostRow r;
         r.name = name;
@@ -973,7 +1070,7 @@ static void editorCost(const juce::File& outFile, const juce::File& dir, const j
             g_allocs.store(0);
             g_countAllocs = true;
             const auto t0 = juce::Time::getHighResolutionTicks();
-            ed.tick();
+            ed.timerTick();
             const double tickMs = msSince(t0);
             g_countAllocs = false;
             const int tickAllocs = g_allocs.load();
@@ -990,10 +1087,13 @@ static void editorCost(const juce::File& outFile, const juce::File& dir, const j
                     // as a peer does: the dirty rectangles clip the context in device pixels, then the display scale
                     juce::RectangleList<int> device;
                     for (const auto& rc : dirty) device.add((rc.toFloat() * scale).getSmallestIntegerContainer());
-                    juce::Graphics g(img);
+                    auto inner = img.createLowLevelContext();
+                    CountingContext counting(*inner);
+                    juce::Graphics g(counting);
                     g.reduceClipRegion(device);
                     g.addTransform(juce::AffineTransform::scale(scale));
                     ed.paintEntireComponent(g, true);
+                    if (f >= kWarm) { r.vector += counting.vector; r.text += counting.text; r.images += counting.images; r.saves += counting.saves; }
                 }
                 paintMs = msSince(t1);
                 g_countAllocs = false;
@@ -1152,6 +1252,7 @@ int main(int argc, char* argv[])
     testEditAndBypass();
     testState();
     testPresets(tmp.getChildFile("presets"));
+    testStaveStrips();
     testEditor(tmp.getChildFile("editor"));
     if (argc >= 3 && juce::String(argv[1]) == "--snapshots") snapshots(juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]), tmp.getChildFile("snap"));
     tmp.deleteRecursively();

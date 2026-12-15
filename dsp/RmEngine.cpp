@@ -327,6 +327,7 @@ struct EngineCore {
     bool trimsDirty = true;          // CPU pass: force one application (after a rebuild of the circuits)
     void applyTrimsToCircuits()
     {
+        restKick = true;                                  // rest: a resistance changed (wakes / blocks the rest)
         nz.setTrims(trimPos[0].cur, trimPos[1].cur);
         bd.setTrims(trimPos[4].cur, trimPos[3].cur, trimPos[2].cur);
         hh.setVolume(trimPos[5].cur);
@@ -347,8 +348,9 @@ struct EngineCore {
     double logicCurrent(double V) const { return clk.railCurrent(V) + counterCurrent(V); }   // on the reservoir
     double audioCurrent() const                                                                  // on the audio rail
     {
-        return bd.ck.railCurrent() + nz.ck.railCurrent() + sd.ck.railCurrent() + hh.ck.railCurrent() + tom.ck.railCurrent()
-             + out.ck.railCurrent();
+        return (vRest[kBD] ? lrBd.railCurrent() : bd.ck.railCurrent()) + nz.ck.railCurrent()
+             + (vRest[kSD] ? lrSd.railCurrent() : sd.ck.railCurrent()) + (vRest[kHH] ? lrHh.railCurrent() : hh.ck.railCurrent())
+             + (vRest[kTOM] ? lrTom.railCurrent() : tom.ck.railCurrent()) + (outRest ? lrOut.railCurrent() : out.ck.railCurrent());
     }
 
     void setRail(double V)
@@ -515,6 +517,7 @@ struct EngineCore {
     // reset(): every circuit at its DC operating point for the present supply, counter at step 0, tails cleared.
     void resetState(bool sequencerToo = true, bool benchStaged = false)
     {
+        restClear();
         for (int k = 0; k < 7; ++k) trimPos[k].snap(trimTarget(k));
         tempoPlain.snap(param[kTempo]);
         volFrac.snap(volumeFraction(param[kVolume]));
@@ -601,6 +604,7 @@ struct EngineCore {
 
     void configureRate(int idx, bool keepState)
     {
+        restClear();
         osIdx = idx;
         M = osFactor(idx);
         fsInt = fs * M;
@@ -668,6 +672,188 @@ struct EngineCore {
         if (voices) fire(voices, t, lineWidthSamples());
     }
 
+    // ---- rest (CPU pass, review pass 2) -----------------------------------------------------------------------------
+    // A circuit at rest is stepped by its exact small-signal model (mna::LinRest) instead of its Newton solve.
+    //   Voice v rests when: no trigger edge pending and every line idle, its trigger networks on their resting step for
+    //   kRestQuietSec, no control moving (glide, operating-point tracking, a resistor written), and every junction of
+    //   the voice (and the diode of each of its trigger networks) within the range where the linearisation's neglected
+    //   term stays below kRestErrI (at entry with a margin of 2, then after every step). The model is built at the
+    //   voice's DC operating point for the inputs of the entry step (a copy, solveDC) and driven by the deviations of
+    //   every input: the summing node S, the audio rail, the noise at a gate's emitter, the trigger networks' current
+    //   (the networks themselves stepped by their own linearisation, VoiceTrigger::restStep).
+    //   The output stage rests (same rule) while all four voices rest, a VIA stage while its voice rests.
+    //   Wake (state written back into the circuit, Newton from that step on): a trigger edge or line, a control
+    //   movement, a port leaving its range, the output stage's / VIA stage's voices waking, the test injection, VIA
+    //   off, a reset, an OS change, prepare(). Decided per internal sample from the engine's state only: block
+    //   boundaries play no part.
+    // Never at rest: the noise source (it is never quiet; its state carries ~300 ms of memory, so it cannot be skipped
+    // and rejoined exactly), the supply, the clock, counter and sequencer, the shadows (direct-out isolation).
+#ifndef RM_CPU_REST
+#define RM_CPU_REST 1                                     // build switch for A/B measurements only (the product: 1)
+#endif
+#ifndef RM_REST_ERRI
+#define RM_REST_ERRI 2.0e-11
+#endif
+    static constexpr double kRestErrI = RM_REST_ERRI;     // A: largest neglected junction / inductor current term
+    static constexpr double kRestErrITrig = 1.0e-15;      // A: the same for the trigger diodes (into the voice input)
+    static constexpr double kRestEnterMargin = 0.5;       // entry: every port within half its range
+    static constexpr double kRestQuietSec = 0.010;        // the voice's trigger networks resting this long before a probe
+    static constexpr double kRestRetrySec = 0.050;        // a failed probe is retried after this
+    mna::LinRest<BassDrum::kN, 2> lrBd;
+    mna::LinRest<Gate::kN, 3> lrSd, lrHh;
+    mna::LinRest<Tom::kN, 2> lrTom;
+    mna::LinRest<OutputStage::kN, 5> lrOut;               // the output stage, when all four voices rest
+    mna::LinRest<ViaStage::kN, 2> lrVia[kVoices];         // a VIA stage, when its voice rests (VIA directs on)
+    bool vRest[kVoices] = {}, outRest = false, viaRest[kVoices] = {};
+    int vQuiet[kVoices] = {}, vWait[kVoices] = {}, restCount = 0, outWait = 0, viaWait[kVoices] = {};
+    bool restAllowed = RM_CPU_REST != 0;
+    bool restKick = false;                                // a circuit value changed since the last internal sample
+    long long restHeldSamples = 0, restEntries = 0, restWakes = 0, restProbes = 0;   // statistics (tests): voice-samples
+
+    template <class Vc, class L>
+    bool restProbeVoice(const Vc& voice, L& lr, bool gate, int v, int inNode)
+    {
+        ++restProbes;
+        if (! trig[v].restBuild(voice.ck.v[inNode], 1.0 / fsInt, kRestErrITrig, kRestEnterMargin)) return false;
+        Vc c = voice;
+        if (! c.ck.solveDC()) return false;
+        const int drv[3] = { mna::extNode(1), mna::kRail, mna::extNode(2) };
+        if (! lr.build(c.ck, drv, gate ? 3 : 2, voice.iTrig, kRestErrI)) return false;
+        lr.initFrom(voice.ck);
+        if (! lr.portsOk(kRestEnterMargin)) return false;
+        trig[v].linOn = true;
+        return true;
+    }
+    bool restProbeOut()
+    {
+        ++restProbes;
+        OutputStage c = out;
+        if (! c.ck.solveDC()) return false;
+        const int drv[5] = { mna::kRail, mna::extNode(1), mna::extNode(2), mna::extNode(3), mna::extNode(4) };
+        if (! lrOut.build(c.ck, drv, 5, -1, kRestErrI)) return false;
+        lrOut.initFrom(out.ck);
+        return lrOut.portsOk(kRestEnterMargin);
+    }
+    void restWake(int v)
+    {
+        if (! vRest[v]) return;
+        trig[v].restWriteBack();
+        switch (v) {
+            case kBD: lrBd.writeBack(bd.ck); break;
+            case kSD: lrSd.writeBack(sd.ck); break;
+            case kHH: lrHh.writeBack(hh.ck); break;
+            default: lrTom.writeBack(tom.ck); break;
+        }
+        vRest[v] = false; vQuiet[v] = 0; vWait[v] = 0; --restCount; ++restWakes;
+    }
+    void restWakeOut()
+    {
+        if (! outRest) return;
+        lrOut.writeBack(out.ck);
+        outRest = false; outWait = 0; ++restWakes;
+    }
+    bool restProbeVia(int v)
+    {
+        ++restProbes;
+        ViaStage c = via[v];
+        if (! c.ck.solveDC()) return false;
+        const int drv[2] = { mna::kRail, mna::extNode(1 + v) };
+        if (! lrVia[v].build(c.ck, drv, 2, -1, kRestErrI)) return false;
+        lrVia[v].initFrom(via[v].ck);
+        return lrVia[v].portsOk(kRestEnterMargin);
+    }
+    void restWakeVia(int v)
+    {
+        if (! viaRest[v]) return;
+        lrVia[v].writeBack(via[v].ck);
+        viaRest[v] = false; viaWait[v] = 0; ++restWakes;
+    }
+    void restWakeAll() { restWakeOut(); for (int v = 0; v < kVoices; ++v) { restWakeVia(v); restWake(v); } }
+    void restClear()
+    {
+        restWakeAll();
+        for (int v = 0; v < kVoices; ++v) { vQuiet[v] = 0; vWait[v] = 0; viaWait[v] = 0; }
+        outWait = 0; restKick = false;
+    }
+    double outJack() const { return outRest ? lrOut.nodeAbs(OutputStage::nAmp) : out.jack(); }
+    double outSum() const { return outRest ? lrOut.nodeAbs(OutputStage::nS) : out.sum(); }
+    double viaSum(int v) const { return viaRest[v] ? lrVia[v].nodeAbs(ViaStage::nS) : via[v].sum(); }
+    // the voices' outputs / nodes as the circuits would have them (tests, probes)
+    double voiceNode(int v, int n) const
+    {
+        switch (v) {
+            case kBD: return vRest[v] ? lrBd.nodeAbs(n) : bd.ck.v[n];
+            case kSD: return vRest[v] ? lrSd.nodeAbs(n) : sd.ck.v[n];
+            case kHH: return vRest[v] ? lrHh.nodeAbs(n) : hh.ck.v[n];
+            default: return vRest[v] ? lrTom.nodeAbs(n) : tom.ck.v[n];
+        }
+    }
+    double voiceOut(int v) const
+    {
+        static const int outN[kVoices] = { BassDrum::nO, Gate::nH2, Gate::nH2, Tom::nO };
+        return voiceNode(v, outN[v]);
+    }
+    // after an internal sample: resting voices leave when a port left its range; quiet voices are probed and enter
+    void restAfterStep(int m, bool viaOn)
+    {
+        const bool kicked = restKick;
+        restKick = false;
+        for (int v = 0; v < kVoices; ++v) {
+            if (! vRest[v]) continue;
+            ++restHeldSamples;
+            bool ok = trig[v].restOk();
+            if (ok) switch (v) {
+                case kBD: ok = lrBd.portsOk(); break;
+                case kSD: ok = lrSd.portsOk(); break;
+                case kHH: ok = lrHh.portsOk(); break;
+                default: ok = lrTom.portsOk(); break;
+            }
+            if (! ok) { restWake(v); vWait[v] = int(kRestRetrySec * fsInt); }
+        }
+        if (outRest) {
+            ++restHeldSamples;
+            if (! lrOut.portsOk()) { restWakeOut(); outWait = int(kRestRetrySec * fsInt); }
+        }
+        for (int v = 0; v < kVoices; ++v)
+            if (viaRest[v]) {
+                ++restHeldSamples;
+                if (! lrVia[v].portsOk()) { restWakeVia(v); viaWait[v] = int(kRestRetrySec * fsInt); }
+            }
+        if (! restAllowed || m < 0 || kicked || glideActive || opLeft != 0) {
+            for (int v = 0; v < kVoices; ++v) vQuiet[v] = 0;
+            return;
+        }
+        for (int v = 0; v < kVoices; ++v) {
+            if (vRest[v]) continue;
+            if (! trig[v].atRest()) { vQuiet[v] = 0; continue; }
+            if (vQuiet[v] < int(kRestQuietSec * fsInt)) { ++vQuiet[v]; continue; }
+            if (vWait[v] > 0) { --vWait[v]; continue; }
+            bool ok = false;
+            switch (v) {
+                case kBD: ok = restProbeVoice(bd, lrBd, false, v, BassDrum::nB); break;
+                case kSD: ok = restProbeVoice(sd, lrSd, true, v, Gate::nEnv); break;
+                case kHH: ok = restProbeVoice(hh, lrHh, true, v, Gate::nEnv); break;
+                default: ok = restProbeVoice(tom, lrTom, false, v, Tom::nB); break;
+            }
+            if (ok) { vRest[v] = true; ++restCount; ++restEntries; }
+            else vWait[v] = int(kRestRetrySec * fsInt);
+        }
+        // the output stage: when every voice rests and no test injection runs
+        if (! outRest && restCount == kVoices && inj.a1 == 0.0 && inj.a2 == 0.0) {
+            if (outWait > 0) --outWait;
+            else if (restProbeOut()) { outRest = true; ++restEntries; }
+            else outWait = int(kRestRetrySec * fsInt);
+        }
+        // a VIA stage: when its voice rests (VIA directs running)
+        if (viaOn && viaLive)
+            for (int v = 0; v < kVoices; ++v) {
+                if (viaRest[v] || ! vRest[v]) continue;
+                if (viaWait[v] > 0) --viaWait[v];
+                else if (restProbeVia(v)) { viaRest[v] = true; ++restEntries; }
+                else viaWait[v] = int(kRestRetrySec * fsInt);
+            }
+    }
+
     // One internal sample of the whole analog model (supply, triggers, noise, gates, BD, TOM, output stage, direct outs);
     // writes ibuf[*][m] when m >= 0.
     void analogStep(double T, double noiseUnit, double t0, double t1, double secPerHost, bool wantDirect, bool viaOn, double vg, int m)
@@ -677,21 +863,40 @@ struct EngineCore {
         const double V_a = sup.va;
         viaRail += (V_a - viaRail) * (T / kViaRailSec);
         for (auto& o : via) o.ck.ext[0] = viaRail;
-        // triggers
-        const double vin[kVoices] = { bd.input(), sd.input(), hh.input(), tom.input() };
-        for (int v = 0; v < kVoices; ++v) trig[v].advance(t0, t1, secPerHost, vin[v]);
+        // rest: a resting voice wakes before its triggers advance (edge pending) or when a control moves
+        if (restCount > 0) {
+            const bool all = restKick || glideActive || opLeft != 0;
+            for (int v = 0; v < kVoices; ++v) if (vRest[v] && (all || trig[v].anyPending())) restWake(v);
+            if (outRest && (all || restCount < kVoices || inj.a1 != 0.0 || inj.a2 != 0.0)) restWakeOut();
+            for (int v = 0; v < kVoices; ++v) if (viaRest[v] && (all || ! vRest[v] || ! viaOn)) restWakeVia(v);
+        }
+        // triggers (a resting voice's networks: their small-signal step, its input node from its small-signal model)
+        if (vRest[kBD]) trig[kBD].restStep(lrBd.nodeAbs(BassDrum::nB)); else trig[kBD].advance(t0, t1, secPerHost, bd.input());
+        if (vRest[kSD]) trig[kSD].restStep(lrSd.nodeAbs(Gate::nEnv)); else trig[kSD].advance(t0, t1, secPerHost, sd.input());
+        if (vRest[kHH]) trig[kHH].restStep(lrHh.nodeAbs(Gate::nEnv)); else trig[kHH].advance(t0, t1, secPerHost, hh.input());
+        if (vRest[kTOM]) trig[kTOM].restStep(lrTom.nodeAbs(Tom::nB)); else trig[kTOM].advance(t0, t1, secPerHost, tom.input());
         // noise source
-        nz.ck.ext[1] = sd.emitter(); nz.ck.ext[2] = hh.emitter();
+        nz.ck.ext[1] = vRest[kSD] ? lrSd.nodeAbs(Gate::nE) : sd.emitter();
+        nz.ck.ext[2] = vRest[kHH] ? lrHh.nodeAbs(Gate::nE) : hh.emitter();
         nz.drawNoise(fs, noiseUnit);
         nz.ck.step();
         // gates
-        sd.ck.ext[1] = sPrev; sd.ck.ext[2] = nz.ck.v[NoiseSource::nSD]; sd.ck.src[sd.iTrig].I = trig[kSD].iVoice; sd.ck.step();
-        hh.ck.ext[1] = sPrev; hh.ck.ext[2] = nz.ck.v[NoiseSource::nHH]; hh.ck.src[hh.iTrig].I = trig[kHH].iVoice; hh.ck.step();
+        sd.ck.ext[1] = sPrev; sd.ck.ext[2] = nz.ck.v[NoiseSource::nSD];
+        if (vRest[kSD]) { const double du[3] = { sPrev - lrSd.extOp[0], V_a - lrSd.extOp[1], sd.ck.ext[2] - lrSd.extOp[2] }; lrSd.step(du, trig[kSD].iVoice); }
+        else { sd.ck.src[sd.iTrig].I = trig[kSD].iVoice; sd.ck.step(); }
+        hh.ck.ext[1] = sPrev; hh.ck.ext[2] = nz.ck.v[NoiseSource::nHH];
+        if (vRest[kHH]) { const double du[3] = { sPrev - lrHh.extOp[0], V_a - lrHh.extOp[1], hh.ck.ext[2] - lrHh.extOp[2] }; lrHh.step(du, trig[kHH].iVoice); }
+        else { hh.ck.src[hh.iTrig].I = trig[kHH].iVoice; hh.ck.step(); }
         // BD, TOM
-        bd.ck.ext[1] = sPrev; bd.ck.src[bd.iTrig].I = trig[kBD].iVoice; bd.ck.step();
-        tom.ck.ext[1] = sPrev; tom.ck.src[tom.iTrig].I = trig[kTOM].iVoice; tom.ck.step();
+        bd.ck.ext[1] = sPrev;
+        if (vRest[kBD]) { const double du[2] = { sPrev - lrBd.extOp[0], V_a - lrBd.extOp[1] }; lrBd.step(du, trig[kBD].iVoice); }
+        else { bd.ck.src[bd.iTrig].I = trig[kBD].iVoice; bd.ck.step(); }
+        tom.ck.ext[1] = sPrev;
+        if (vRest[kTOM]) { const double du[2] = { sPrev - lrTom.extOp[0], V_a - lrTom.extOp[1] }; lrTom.step(du, trig[kTOM].iVoice); }
+        else { tom.ck.src[tom.iTrig].I = trig[kTOM].iVoice; tom.ck.step(); }
         // shared output stage
-        const double vo[kVoices] = { bd.out(), sd.out(), hh.out(), tom.out() };
+        const double vo[kVoices] = { vRest[kBD] ? lrBd.nodeAbs(BassDrum::nO) : bd.out(), vRest[kSD] ? lrSd.nodeAbs(Gate::nH2) : sd.out(),
+                                     vRest[kHH] ? lrHh.nodeAbs(Gate::nH2) : hh.out(), vRest[kTOM] ? lrTom.nodeAbs(Tom::nO) : tom.out() };
         for (int v = 0; v < kVoices; ++v) out.ck.ext[1 + v] = vo[v];
         // what S (as the voices saw it) leaked into each voice's output node; the direct outs use the rest
         const double dRail = V_a - vaOp - (opCur[6].x[3] - opVaSnap);     // the hits' rail movement, not the tracked one
@@ -703,7 +908,7 @@ struct EngineCore {
         double viaOwn[kVoices] = {};
         if (wantDirect && viaOn) {
             // each VIA instance's node of the previous sample, as each voice's own S
-            svBd.stepFast(via[0].sum(), 0.0); svSd.stepFast(via[1].sum(), 0.0); svHh.stepFast(via[2].sum(), 0.0); svTom.stepFast(via[3].sum(), 0.0);
+            svBd.stepFast(viaSum(0), 0.0); svSd.stepFast(viaSum(1), 0.0); svHh.stepFast(viaSum(2), 0.0); svTom.stepFast(viaSum(3), 0.0);
             viaOwn[0] = svBd.node(BassDrum::nO); viaOwn[1] = svSd.node(Gate::nH2);
             viaOwn[2] = svHh.node(Gate::nH2); viaOwn[3] = svTom.node(Tom::nO);
         }
@@ -717,8 +922,11 @@ struct EngineCore {
             iInj = (inj.a1 * std::sin(6.283185307179586 * injPh1) + inj.a2 * std::sin(6.283185307179586 * injPh2)) / cv::kInjR;
         }
         out.ck.src[out.iInj].I = iInj;
-        out.ck.step();
-        if (m >= 0) ibuf[0][m] = out.jack() / cv::kVoltsFullScale;
+        if (outRest) {
+            const double du[5] = { V_a - lrOut.extOp[0], vo[0] - lrOut.extOp[1], vo[1] - lrOut.extOp[2], vo[2] - lrOut.extOp[3], vo[3] - lrOut.extOp[4] };
+            lrOut.step(du, 0.0);
+        } else out.ck.step();
+        if (m >= 0) ibuf[0][m] = outJack() / cv::kVoltsFullScale;
         // direct outs
         if (wantDirect) {
             for (int v = 0; v < kVoices; ++v) {
@@ -728,8 +936,14 @@ struct EngineCore {
                     ViaStage& o = via[v];
                     o.ck.ext[1 + v] = voIso[v] + viaOwn[v];
                     o.ck.src[o.iInj].I = 0.0;
-                    o.ck.step();
-                    viaV = o.jack() / cv::kVoltsFullScale;
+                    if (viaRest[v]) {
+                        const double du[2] = { viaRail - lrVia[v].extOp[0], o.ck.ext[1 + v] - lrVia[v].extOp[1] };
+                        lrVia[v].step(du, 0.0);
+                        viaV = lrVia[v].nodeAbs(ViaStage::nAmp) / cv::kVoltsFullScale;
+                    } else {
+                        o.ck.step();
+                        viaV = o.jack() / cv::kVoltsFullScale;
+                    }
                 }
                 if (m >= 0) ibuf[1 + v][m] = (1.0 - directMix) * clean + directMix * viaV;
             }
@@ -739,7 +953,8 @@ struct EngineCore {
         for (const auto& t : trig) il += t.lineCurrent;
         iLogic = il;
         iAudio = audioCurrent();
-        sPrev = out.sum();
+        sPrev = outSum();
+        restAfterStep(m, wantDirect && viaOn);
     }
 
     // operating-point snapshot of the voices and fresh shadows (after reset / settle; the voices are at rest)
@@ -770,6 +985,8 @@ struct EngineCore {
     //   phase B: kSettleFullSec at the real internal rate with the noise interpolator and the decimators running.
     void settleOffline(double seconds)
     {
+        const bool allowed = restAllowed;
+        restAllowed = false; restClear();
         int k = 1;
         while (fsInt / double(k) > 96000.0 + 1.0 && k < M) k *= 2;
         const double rate = fsInt / double(k), Ta = 1.0 / rate;
@@ -789,6 +1006,7 @@ struct EngineCore {
         dcOut = out;
         for (auto& o : via) o.copyState(out);
         viaLive = false;
+        restAllowed = allowed;
     }
 
     void startFree(double t)      // START (FREE): counter to step 1, clock phase restarted, step 1 sounds now
@@ -952,6 +1170,7 @@ void EngineCore::process(const HostInfo& host, const Event* events, int numEvent
         // operating-point tracking (review pass 1), then the glided physical positions
         bool moved = false;
         if (glideActive) {                                // nothing to do while every control rests
+            if (restCount > 0) restWakeAll();             // rest: the tracking below moves the circuits' states
             if (opLeft == 0 && opMoving()) opStart(std::max(1, int(kOpSegmentSec * fs)));
             if (opLeft > 0) opApply();
             for (auto& s : trimPos) { const double o = s.cur; s.step(aTrim); moved |= s.cur != o; }
@@ -1040,6 +1259,7 @@ void EngineCore::process(const HostInfo& host, const Event* events, int numEvent
         // ---- 3. internal samples ----
         const bool viaOn = wantDirect && (directVia || directMix > 0.0);
         if (viaOn && ! viaLive) {
+            restWakeOut();                                   // rest: the VIA stages start from the output stage's state
             for (auto& o : via) o.copyState(out);
             svBd = shBd; svSd = shSd; svHh = shHh; svTom = shTom;   // the VIA nodes start where the main node is
             viaLive = true;
@@ -1111,23 +1331,22 @@ void EngineCore::process(const HostInfo& host, const Event* events, int numEvent
             }
             if (probeBuf[test::kPrTrigU] != nullptr) {
                 const VoiceTrigger& tr = trig[probeVoice[test::kPrTrigU]];
-                double u = tr.net[0].u;
-                for (const auto& nn : tr.net) if (std::fabs(nn.u) > std::fabs(u)) u = nn.u;
+                double u = tr.uNow(0);
+                for (int j = 1; j < VoiceTrigger::kNets; ++j) if (std::fabs(tr.uNow(j)) > std::fabs(u)) u = tr.uNow(j);
                 probe(test::kPrTrigU, u);
             }
             if (probeBuf[test::kPrTrigI] != nullptr) probe(test::kPrTrigI, trig[probeVoice[test::kPrTrigI]].iVoice);
             probe(test::kPrNoiseSD, nz.ck.v[NoiseSource::nSD]);
             probe(test::kPrNoiseHH, nz.ck.v[NoiseSource::nHH]);
             probe(test::kPrRail, sup.rail);
-            probe(test::kPrSum, out.sum());
+            probe(test::kPrSum, outSum());
             if (probeBuf[test::kPrVoiceOut] != nullptr) {
-                const double vo[kVoices] = { bd.out(), sd.out(), hh.out(), tom.out() };
-                probe(test::kPrVoiceOut, vo[probeVoice[test::kPrVoiceOut]]);
+                probe(test::kPrVoiceOut, voiceOut(probeVoice[test::kPrVoiceOut]));
             }
             probe(test::kPrStep, double(step));
             probe(test::kPrClockHalf, double(clk.half));
-            probe(test::kPrTomTank, tom.tank());
-            probe(test::kPrBdCollector, bd.ck.v[BassDrum::nC]);
+            probe(test::kPrTomTank, tom.ck.ext[0] - voiceNode(kTOM, Tom::nC));
+            probe(test::kPrBdCollector, voiceNode(kBD, BassDrum::nC));
         }
     }
     // events beyond the block (malformed offsets) are applied at the end
@@ -1313,6 +1532,11 @@ int probeCount(const Engine& e, int probe) { return (probe >= 0 && probe < kNumP
 double freeClockPeriod(const Engine& e) { const EngineCore* I = implOf(e); return I->clk.period(I->sup.rail); }
 int counterState(const Engine& e) { return implOf(e)->step & 15; }
 long long nonConverged(const Engine& e) { return implOf(e)->nonConv; }
+void restStats(const Engine& e, long long out[4])
+{
+    const auto* I = implOf(e);
+    out[0] = I->restHeldSamples; out[1] = I->restEntries; out[2] = I->restWakes; out[3] = I->restProbes;
+}
 int maxNewtonIterations(const Engine& e)
 {
     const EngineCore* I = implOf(e);
@@ -1328,16 +1552,24 @@ double nodeVoltage(const Engine& e, int c, int n)
 {
     const EngineCore* I = implOf(e);
     switch (c) {
-        case 0: return I->bd.ck.volt(n); case 1: return I->sd.ck.volt(n); case 2: return I->hh.ck.volt(n);
-        case 3: return I->tom.ck.volt(n); case 4: return I->nz.ck.volt(n); default: return I->out.ck.volt(n);
+        case 0: return n >= 0 ? I->voiceNode(0, n) : I->bd.ck.volt(n);
+        case 1: return n >= 0 ? I->voiceNode(1, n) : I->sd.ck.volt(n);
+        case 2: return n >= 0 ? I->voiceNode(2, n) : I->hh.ck.volt(n);
+        case 3: return n >= 0 ? I->voiceNode(3, n) : I->tom.ck.volt(n);
+        case 4: return I->nz.ck.volt(n); default: return (n >= 0 && I->outRest) ? I->lrOut.nodeAbs(n) : I->out.ck.volt(n);
     }
 }
 double collectorCurrent(const Engine& e, int c, int q)
 {
     const EngineCore* I = implOf(e);
     switch (c) {
-        case 0: return I->bd.ck.bjt[q].Ic; case 1: return I->sd.ck.bjt[q].Ic; case 2: return I->hh.ck.bjt[q].Ic;
-        case 3: return I->tom.ck.bjt[q].Ic; case 4: return I->nz.ck.bjt[q].Ic; default: return I->out.ck.bjt[q].Ic;
+        // a resting voice: its devices at the state its small-signal model has now (tests only)
+        case 0: { if (! I->vRest[0]) return I->bd.ck.bjt[q].Ic; auto cc = I->bd; I->lrBd.writeBack(cc.ck); return cc.ck.bjt[q].Ic; }
+        case 1: { if (! I->vRest[1]) return I->sd.ck.bjt[q].Ic; auto cc = I->sd; I->lrSd.writeBack(cc.ck); return cc.ck.bjt[q].Ic; }
+        case 2: { if (! I->vRest[2]) return I->hh.ck.bjt[q].Ic; auto cc = I->hh; I->lrHh.writeBack(cc.ck); return cc.ck.bjt[q].Ic; }
+        case 3: { if (! I->vRest[3]) return I->tom.ck.bjt[q].Ic; auto cc = I->tom; I->lrTom.writeBack(cc.ck); return cc.ck.bjt[q].Ic; }
+        case 4: return I->nz.ck.bjt[q].Ic;
+        default: { if (! I->outRest) return I->out.ck.bjt[q].Ic; auto cc = I->out; I->lrOut.writeBack(cc.ck); return cc.ck.bjt[q].Ic; }
     }
 }
 } // namespace test

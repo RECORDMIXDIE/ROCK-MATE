@@ -18,7 +18,8 @@ public:
     static constexpr int kBase = 760;
     void showView(shell::View v);
     shell::View currentView() const { return view; }
-    void tick();                                   // one poll + update (the timer's work; tests call it directly)
+    void tick() { tick(false); }                   // one poll + update showing the current state at once (tests)
+    void timerTick() { tick(true); }               // exactly what the 60 Hz timer does (decorative decays at 30 Hz)
     ui::PanelView& panel() { return *panelView; }
     ui::InsideView& inside() { return *insideView; }
     ui::Overlay& overlay() { return *overlayLayer; }
@@ -34,7 +35,8 @@ private:
         void drawCornerResizer(juce::Graphics& g, int w, int h, bool isMouseOver, bool isMouseDragging) override;
     };
     Look look;
-    void timerCallback() override { tick(); }
+    void timerCallback() override { tick(true); }
+    void tick(bool fromTimer);
 
     RockMateProcessor& proc;
     ui::Ctx ctx;

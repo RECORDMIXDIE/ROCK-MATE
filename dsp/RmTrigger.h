@@ -34,6 +34,7 @@ struct TriggerNet {
     struct ExpCache { double x = 0.0, e = 1.0; int n = -1; };
     ExpCache cRev, cFwd;
     double keyR = -1.0, keyC = -1.0, invR = 0.0, inv2C = 0.0;     // CPU pass: reciprocals of R and 2C
+    bool rested = false;          // CPU pass (rest): the last step was the resting shortcut (|u1 - u| <= 1 nV)
     void recip() { if (R != keyR || C != keyC) { keyR = R; keyC = C; invR = 1.0 / R; inv2C = 1.0 / (2.0 * C); } }
 };
 
@@ -61,7 +62,7 @@ struct VoiceTrigger {
     void reset()
     {
         for (auto& n : net) { const double C = n.C, R = n.R; n = TriggerNet(); n.C = C; n.R = R; }
-        iVoice = lineCurrent = 0.0; lastEdgeTime = -1e30;
+        iVoice = lineCurrent = 0.0; lastEdgeTime = -1e30; linOn = false;
     }
 
     // Schedule a hit at absolute time t (host samples) with jump E (volts) and line width w (host samples).
@@ -190,14 +191,17 @@ struct VoiceTrigger {
                 const double i1 = i0 + d0 * dv;
                 const double F = u1 - n.u + k * (g0 + u1 * n.invR + i1);
                 const double du = F / (1.0 + k * (n.invR + d0));
-                const double lim = (dv <= 1e-9 && dv >= -1e-9) ? 1e-11 : 1e-8;
+                const bool atRest = dv <= 1e-9 && dv >= -1e-9;
+                const double lim = atRest ? 1e-11 : 1e-8;
                 if (du < lim && du > -lim) {
                     n.u = u1 - du;
                     *iOut = i1 - d0 * du;
+                    n.rested = atRest;
                     return;
                 }
             }
         }
+        n.rested = false;
         double iLast = i0, dLast = 0.0, duLast = 0.0;
         bool lin = false;
         for (int it = 0; it < 30; ++it) {
@@ -229,6 +233,7 @@ struct VoiceTrigger {
         const double VL = vIn * cRatio;
         double iSum = 0.0, lineI = 0.0;
         double plainIn[kNets], plainOut[kNets], plainI[kNets], plainR[kNets], plainC[kNets];
+        bool plainRested[kNets] = {};
         int nPlain = 0;
         for (auto& n : net) {
             const bool plain = ! (n.tEdge >= 0.0 && n.tEdge <= t1) && ! (n.active && n.tReturn <= t1);
@@ -238,11 +243,11 @@ struct VoiceTrigger {
                 int hit = -1;
                 for (int k = 0; k < nPlain; ++k)
                     if (plainIn[k] == n.u && plainR[k] == n.R && plainC[k] == n.C) { hit = k; break; }
-                if (hit >= 0) { n.u = plainOut[hit]; i = plainI[hit]; }
+                if (hit >= 0) { n.u = plainOut[hit]; i = plainI[hit]; n.rested = plainRested[hit]; }
                 else {
                     plainIn[nPlain] = n.u; plainR[nPlain] = n.R; plainC[nPlain] = n.C;
                     integrate(n, (t1 - t0) * secPerUnit, VL, RL, &i);
-                    plainOut[nPlain] = n.u; plainI[nPlain] = i; ++nPlain;
+                    plainOut[nPlain] = n.u; plainI[nPlain] = i; plainRested[nPlain] = n.rested; ++nPlain;
                 }
             } else {
                 double t = t0;
@@ -259,6 +264,7 @@ struct VoiceTrigger {
                     else { n.u -= n.E; n.vLin = 0.0; n.active = false; }
                 }
                 integrate(n, (t1 - t) * secPerUnit, VL, RL, &i);
+                n.rested = false;
             }
             n.iD = i;
             iSum += i;
@@ -266,6 +272,104 @@ struct VoiceTrigger {
         }
         iVoice = iSum * cRatio;
         lineCurrent = lineI;
+    }
+
+    // CPU pass (rest): no edge pending, no line in its hit state, every network took the resting step last time
+    bool atRest() const
+    {
+        for (const auto& n : net) if (n.tEdge >= 0.0 || n.active || ! n.rested) return false;
+        return true;
+    }
+    bool anyPending() const
+    {
+        for (const auto& n : net) if (n.tEdge >= 0.0 || n.active) return true;
+        return false;
+    }
+
+    // CPU pass (rest, review pass 2): the networks of a resting voice (no line moving), each diode linearised where it
+    // rests, i = e + d v (v = u - V_L), exact to second order in the diode's deviation:
+    //   * deep in reverse (the BD / TOM inputs hold V_L near a volt): one branch, at the network's own point v0;
+    //   * at the zero crossing (the gates' inputs rest near 0 V): the model's two branches meet there with different
+    //     slopes (reverse Is/nVt; forward, the bus resistance in series, 1/(R_L + nVt/Is)); each is linearised at 0 and
+    //     each step takes the branch of v at the step's start, as integrate()'s shortcut does (its slope for the step).
+    // The trapezoidal step of C du/dt = -u/R - i (V_L of the step constant) is then
+    //   u1 = (u (1 - k a) - 2 k e + 2 k d V_L) / (1 + k a),  a = 1/R + d,  i = e + d (u1 - V_L).
+    // restOk() keeps v within lim of its centre (neglected term Is e^x0 (e^dx - 1 - dx) below errI, the branch kept);
+    // restWriteBack() gives the networks their state when the voice wakes. A forward-biased network never rests.
+    struct Branch { double e = 0.0, d = 0.0, cu = 0.0, cc = 0.0, cv = 0.0; };
+    struct NetLin { double u = 0.0, i = 0.0, vc = 0.0, lim = 0.0; Branch br[2]; };   // br[0] reverse, br[1] forward
+    NetLin rlin[kNets];
+    double linVL = 0.0;
+    bool linOn = false;                                   // the networks' state is in rlin (the voice rests)
+    double uNow(int j) const { return linOn ? rlin[j].u : net[j].u; }
+    static double junctionLimit(double c, double errI)    // |dx| with c (e^dx - 1 - dx) <= errI, either sign
+    {
+        if (! (c > 0.0)) return 1e300;
+        const double r = errI / c;
+        const double x1 = r <= 1.0 ? 0.75 * std::sqrt(r) : 0.0, x2 = std::log1p(r);
+        return x1 > x2 ? x1 : x2;
+    }
+    // false: some network not in a state this model covers (forward bias, or between the two regions)
+    bool restBuild(double vIn, double dt, double errI, double margin)
+    {
+        consts();
+        const double VL = vIn * cRatio;
+        const double limKink = junctionLimit(Is, errI) * nVt;
+        for (int j = 0; j < kNets; ++j) {
+            TriggerNet& n = net[j];
+            NetLin& L = rlin[j];
+            n.recip();
+            const double v0 = n.u - VL;
+            const double k = dt * n.inv2C;
+            if (std::fabs(v0) <= limKink * margin) {
+                L.vc = 0.0; L.lim = limKink;
+                L.br[0].e = 0.0; L.br[0].d = Is * cInvNVt;
+                L.br[1].e = 0.0; L.br[1].d = 1.0 / (cRL + nVt / Is);
+            } else if (v0 < 0.0) {
+                const double ex = std::exp(v0 * cInvNVt);
+                const double d = Is * cInvNVt * ex, i0 = Is * (ex - 1.0);
+                double lim = junctionLimit(Is * ex, errI) * nVt;
+                if (lim > 0.5 * -v0) lim = 0.5 * -v0;
+                if (! (-v0 > limKink * margin * 4.0)) return false;   // too close to the crossing for one branch
+                L.vc = v0; L.lim = lim;
+                L.br[0].e = i0 - d * v0; L.br[0].d = d;
+                L.br[1] = L.br[0];
+            } else return false;
+            for (auto& b : L.br) {
+                const double a = n.invR + b.d, den = 1.0 / (1.0 + k * a);
+                b.cu = (1.0 - k * a) * den; b.cc = -2.0 * k * b.e * den; b.cv = 2.0 * k * b.d * den;
+            }
+            if (! (std::fabs(v0 - L.vc) <= L.lim * margin)) return false;
+            L.u = n.u; L.i = n.iD;
+        }
+        linVL = VL;
+        return true;
+    }
+    void restStep(double vIn)
+    {
+        const double VL = vIn * cRatio;
+        linVL = VL;
+        double iSum = 0.0, lineI = 0.0;
+        for (int j = 0; j < kNets; ++j) {
+            NetLin& L = rlin[j];
+            const Branch& b = L.br[L.u - VL < 0.0 ? 0 : 1];
+            L.u = b.cu * L.u + b.cc + b.cv * VL;
+            L.i = b.e + b.d * (L.u - VL);
+            iSum += L.i;
+            lineI += std::fabs(L.u * net[j].invR + L.i);
+        }
+        iVoice = iSum * cRatio;
+        lineCurrent = lineI;
+    }
+    bool restOk() const
+    {
+        for (const auto& L : rlin) if (! (std::fabs(L.u - linVL - L.vc) <= L.lim)) return false;
+        return true;
+    }
+    void restWriteBack()
+    {
+        linOn = false;
+        for (int j = 0; j < kNets; ++j) { net[j].u = rlin[j].u; net[j].iD = rlin[j].i; net[j].rested = true; }
     }
 
     // Rest state with every line idle: each network at u/R + i_d(u) = 0. The Ge diodes' reverse leakage (about Is each)

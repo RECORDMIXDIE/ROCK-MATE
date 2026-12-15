@@ -47,6 +47,7 @@ int  probeCount(const Engine& e, int probe);
 double freeClockPeriod(const Engine& e);       // modelled period of the FREE clock now (s)
 int    counterState(const Engine& e);          // the counter: bit k = Q(k+1)
 long long nonConverged(const Engine& e);       // Newton steps that hit the iteration limit (all circuits)
+void   restStats(const Engine& e, long long out[4]);   // CPU pass: rest held internal samples, entries, wakes, probes
 int    maxNewtonIterations(const Engine& e);   // largest iteration count seen since prepare/reset
 double cleanTransimpedance(const Engine& e);   // calibration of the CLEAN direct outs (ohm, signed)
 double railQuiescent(const Engine& e);         // total quiescent current at the last reset (A)

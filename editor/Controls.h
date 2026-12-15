@@ -6,6 +6,9 @@
 // are used as they stand. The editor scales the whole tree with one transform.
 #pragma once
 #include <array>
+#include <cstdint>
+#include <cmath>
+#include <vector>
 #include "Model.h"
 #include "Fonts.h"
 #include "Theme.h"
@@ -23,6 +26,61 @@ struct Ctx {
 };
 
 // A control that repaints itself from the model when what it shows has changed.
+// Pre-rendered images of what animates (review pass 3, the editor's cost on CoreGraphics): an element whose look is a pure
+// function of a small state (a stave box at a given step, a pad at a glow level, a matrix column) is drawn once per state
+// and per physical scale into an image with its own drawing code, then copied. Drawing many vector shapes and strokes
+// per frame is what CoreGraphics charges most for (and allocates for); an image copy at an integer device position is
+// cheap. `area` is in the caller's paint coordinates and integer-aligned, so wherever the panel's device mapping is
+// integral (760 and 1140 pt windows at 2x, 760 pt at 1x) the copy is pixel-for-pixel what direct drawing gives (within
+// one 8-bit rounding of the blend). Least-recently-used entries are dropped beyond `capacity`. A hit allocates nothing.
+class SpriteCache
+{
+public:
+    explicit SpriteCache(size_t capacity) : cap(capacity) { entries.reserve(capacity); }
+    template <typename Render>
+    void draw(juce::Graphics& g, std::uint64_t key, juce::Rectangle<int> area, Render&& render)
+    {
+        if (area.isEmpty()) return;
+        const float s = g.getInternalContext().getPhysicalPixelScaleFactor();
+        Entry* e = nullptr;
+        for (auto& x : entries) if (x.key == key && x.scale == s && x.area == area) { e = &x; break; }
+        if (e == nullptr) {
+            if (entries.size() >= cap) {
+                auto lru = entries.begin();
+                for (auto it = entries.begin(); it != entries.end(); ++it) if (it->used < lru->used) lru = it;
+                entries.erase(lru);
+            }
+            juce::Image img(juce::Image::ARGB, juce::jmax(1, int(std::ceil(float(area.getWidth()) * s))),
+                            juce::jmax(1, int(std::ceil(float(area.getHeight()) * s))), true);
+            {
+                juce::Graphics ig(img);
+                ig.addTransform(juce::AffineTransform::translation(float(-area.getX()), float(-area.getY())).scaled(s));
+                render(ig);
+            }
+            entries.push_back({ key, s, area, std::move(img), 0u });
+            e = &entries.back();
+        }
+        e->used = ++clock;
+        // a copy at the scale it was drawn: no resampling path, even where 1/s x s is off by a float rounding
+        g.setImageResamplingQuality(juce::Graphics::lowResamplingQuality);
+        g.drawImageTransformed(e->image, juce::AffineTransform::scale(1.f / s).translated(float(area.getX()), float(area.getY())), false);
+    }
+    void clear() { entries.clear(); }
+    size_t size() const { return entries.size(); }
+private:
+    struct Entry { std::uint64_t key; float scale; juce::Rectangle<int> area; juce::Image image; std::uint32_t used; };
+    std::vector<Entry> entries;
+    size_t cap;
+    std::uint32_t clock = 0;
+};
+
+// a 64-bit key from a few small fields (FNV-1a)
+struct SpriteKey {
+    std::uint64_t h = 1469598103934665603ull;
+    SpriteKey& add(std::uint64_t v) { for (int i = 0; i < 8; ++i) { h ^= (v >> (8 * i)) & 0xffu; h *= 1099511628211ull; } return *this; }
+    operator std::uint64_t() const { return h; }
+};
+
 class Live : public juce::Component
 {
 public:

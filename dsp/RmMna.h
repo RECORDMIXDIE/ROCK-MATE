@@ -327,6 +327,10 @@ struct Circuit {
     // One transient step of length T. Returns true when Newton converged.
     // CPU pass: the same damped Newton iteration, solved on the nonlinear ports only (fastNewton below); the dense
     // reference iteration (newton) remains the fallback and the DC solver.
+    // CPU pass (rest): the state was written back from a LinRest; the predictor's history and the cached device
+    // functions belong to the steps before the rest
+    void restResume() { fHistN = 0; fLinOk = false; }
+
     bool step()
     {
         if (fastDirty || Teff != fKeyTeff) fastBuild();
@@ -1244,6 +1248,302 @@ struct Shadow {
         x0 = x1 = 0.0;
     }
     double node(int k) const { return k >= 0 ? v[k] : 0.0; }
+};
+
+// ---- CPU pass, review pass 2: a resting circuit's small-signal model ---------------------------------------------------
+// A circuit at rest (no trigger, controls still, every junction within a few hundred nV of its DC operating point) moves
+// only by its inputs' small deviations (the audio rail, the summing node S, the noise at a gate's emitter) and by the
+// decay of what is left of its last transient. To first order that motion is the circuit linearised at its operating
+// point: the same nodes, the same trapezoidal companions, the devices' Jacobians at the point. LinRest steps exactly that
+// (deviations from the point; same companion recursion as the circuit's) and gives the state back to the circuit
+// (writeBack) when the circuit wakes, so the circuit resumes where its linearisation is.
+// The neglected term: a junction's current error is Is e^(x_op) (e^dx - 1 - dx), dx = du / nVt, the inductor's the
+// cubic term of its flux curve. Every step checks each port against the deviation at which that error reaches errI
+// (portOk): the circuit wakes before it is reached. Resistors, capacitors and the drives are exact at any amplitude.
+#ifndef RM_LINREST_FAIL
+#define RM_LINREST_FAIL(n, k, d, lim)
+#endif
+template <int N, int KD = 3>
+struct LinRest {
+    static constexpr int MC = 16, ML = 4, MP = 8;
+    struct C2 { int a = kGnd, b = kGnd; double g = 0.0, vPrev = 0.0, iPrev = 0.0; };
+    struct L2 { int a = kGnd, b = kGnd; double g = 0.0, vPrev = 0.0, iPrev = 0.0, didl = 1.0; };
+    struct Port { int p = N, q = N; double lim = 0.0, scale = 1.0; };   // extended node indices; |dv| * scale <= lim
+    double AiT[N][N] = {};
+    double D[KD][N] = {};
+    double DI[N] = {};                                       // node response to a unit deviation of the driven current source
+    int srcIdx = -1; double srcOp = 0.0;
+    C2 caps[MC]; int nc = 0;
+    L2 inds[ML]; int nl = 0;
+    Port port[MP]; int np = 0;
+    int ca[MC] = {}, cb[MC] = {}, la[ML] = {}, lb[ML] = {};
+    int drive[KD] = {}; int nDrive = 0;
+    double v[N] = {};                                        // node deviations from the operating point
+    double e[N + 1 + KD] = {};                               // extended deviations of the last step (nodes, 0, drives)
+    double vOp[N] = {}, capOp[MC] = {}, indIOp[ML] = {}, indLamOp[ML] = {}, extOp[KD] = {};
+    // rail current: I = railOp + sum railW[k] e[railI[k]] + the deviations of the rail capacitors' and inductors' currents
+    double railOp = 0.0, railW[N + 1 + KD] = {}; int railI[N + 1 + KD] = {}, nRailW = 0;
+    int railCap[MC] = {}, nRailCap = 0, railInd[ML] = {}, nRailInd = 0; double railCapSign[MC] = {}, railIndSign[ML] = {};
+    bool valid = false;
+
+    int ex(int n) const
+    {
+        if (n >= 0) return n;
+        for (int k = 0; k < nDrive; ++k) if (n == drive[k]) return N + 1 + k;
+        return N;                                            // ground, or a known node that does not move (no drive)
+    }
+    double nodeAbs(int n) const { return vOp[n] + v[n]; }
+    static double junctionLimit(double c, double errI)       // |dx| with c (e^dx - 1 - dx) <= errI for both signs of dx
+    {
+        if (! (c > 0.0)) return 1e300;
+        const double r = errI / c;
+        const double a = r <= 1.0 ? 0.75 * std::sqrt(r) : 0.0;   // s <= 0.75: e^s - 1 - s <= (s^2 / 2) e^s < 0.6 r
+        const double b = std::log1p(r);                       // e^b - 1 - b = r - log(1 + r) < r
+        return a > b ? a : b;
+    }
+
+    // op: a copy of the circuit at its DC operating point for the present inputs (solveDC); drv: the driven known nodes;
+    // src: the driven current source (the trigger networks' current into the voice), -1: none
+    template <class C>
+    bool build(const C& op, const int* drv, int nd, int src, double errI)
+    {
+        valid = false;
+        if (op.nCap > MC || op.nInd > ML || nd > KD) return false;
+        srcIdx = src; srcOp = src >= 0 ? op.src[src].I : 0.0;
+        nDrive = nd;
+        for (int k = 0; k < nd; ++k) { drive[k] = drv[k]; extOp[k] = op.volt(drv[k]); }
+        double A[N][N], U[KD][N];
+        for (int i = 0; i < N; ++i) { for (int j = 0; j < N; ++j) A[i][j] = 0.0; A[i][i] = kGmin; }
+        for (int k = 0; k < KD; ++k) for (int i = 0; i < N; ++i) U[k][i] = 0.0;
+        auto g2 = [&](int a, int b, double g) {
+            if (a >= 0) { A[a][a] += g; if (b >= 0) A[a][b] -= g; }
+            if (b >= 0) { A[b][b] += g; if (a >= 0) A[b][a] -= g; }
+            const int xa = ex(a), xb = ex(b);
+            if (xa > N && b >= 0) U[xa - N - 1][b] += g;
+            if (xb > N && a >= 0) U[xb - N - 1][a] += g;
+        };
+        for (int i = 0; i < op.nRes; ++i) g2(op.res[i].a, op.res[i].b, 1.0 / op.res[i].R);
+        nc = 0;
+        for (int i = 0; i < op.nCap; ++i) {
+            C2& k = caps[nc];
+            k.a = op.cap[i].a; k.b = op.cap[i].b; k.g = 2.0 * op.cap[i].C / op.Teff; k.vPrev = 0.0; k.iPrev = 0.0;
+            capOp[nc] = op.cap[i].vPrev;
+            g2(k.a, k.b, k.g);
+            ca[nc] = ex(k.a); cb[nc] = ex(k.b);
+            ++nc;
+        }
+        nl = 0;
+        for (int i = 0; i < op.nInd; ++i) {
+            double ii, didl;
+            op.indCurve(op.ind[i], op.ind[i].lam, ii, didl);
+            L2& k = inds[nl];
+            k.a = op.ind[i].a; k.b = op.ind[i].b; k.g = didl * 0.5 * op.Teff; k.didl = didl; k.vPrev = 0.0; k.iPrev = 0.0;
+            indIOp[nl] = op.ind[i].iPrev; indLamOp[nl] = op.ind[i].lam;
+            g2(k.a, k.b, k.g);
+            la[nl] = ex(k.a); lb[nl] = ex(k.b);
+            ++nl;
+        }
+        auto dev = [&](int p, int q, double g) {
+            if (p < 0) return;
+            if (q >= 0) A[p][q] += g;
+            else { const int xq = ex(q); if (xq > N) U[xq - N - 1][p] -= g; }
+        };
+        np = 0;
+        bool ok = true;
+        auto addPort = [&](int p, int q, double c, double nVt) {
+            if (np >= MP) { ok = false; return; }
+            port[np].p = ex(p); port[np].q = ex(q); port[np].scale = 1.0 / nVt; port[np].lim = junctionLimit(c, errI); ++np;
+        };
+        for (int i = 0; i < op.nBjt; ++i) {
+            const Bjt& q = op.bjt[i];
+            double dF, dR;
+            limExp((op.volt(q.b) - op.volt(q.e)) / kVt, dF);
+            limExp((op.volt(q.b) - op.volt(q.c)) / kVt, dR);
+            const double gF = q.Is / kVt * dF, gR = q.Is / kVt * dR;
+            const int ndn[3] = { q.c, q.b, q.e };
+            const double dc_[3] = { gR + gR / q.br, gF - gR - gR / q.br, -gF };
+            const double db_[3] = { -gR / q.br, gF / q.bf + gR / q.br, -gF / q.bf };
+            for (int k = 0; k < 3; ++k) { dev(q.c, ndn[k], dc_[k]); dev(q.b, ndn[k], db_[k]); dev(q.e, ndn[k], -(dc_[k] + db_[k])); }
+            // error currents: F term (1 + 1/bf) Is e^x into the emitter, R term (1 + 1/br) Is e^x into the collector
+            addPort(q.b, q.e, q.Is * dF * (1.0 + 1.0 / q.bf), kVt);
+            addPort(q.b, q.c, q.Is * dR * (1.0 + 1.0 / q.br), kVt);
+        }
+        for (int i = 0; i < op.nDio; ++i) {
+            double d; limExp((op.volt(op.dio[i].a) - op.volt(op.dio[i].k)) / op.dio[i].nVt, d);
+            g2(op.dio[i].a, op.dio[i].k, op.dio[i].Is / op.dio[i].nVt * d);
+            addPort(op.dio[i].a, op.dio[i].k, op.dio[i].Is * d, op.dio[i].nVt);
+        }
+        for (int i = 0; i < op.nZen; ++i) {
+            double d; limExp((op.volt(op.zen[i].a) - op.volt(op.zen[i].k) - op.zen[i].Vz) / op.zen[i].nVz, d);
+            g2(op.zen[i].a, op.zen[i].k, op.zen[i].I0 / op.zen[i].nVz * d);
+            addPort(op.zen[i].a, op.zen[i].k, op.zen[i].I0 * d, op.zen[i].nVz);
+        }
+        for (int i = 0; i < nl && ok; ++i) {
+            // saturating inductor i = lam/L0 (1 + (lam/ls)^2): error of the linear step (3 lam0 d^2 + d^3) / (L0 ls^2);
+            // guarded on the current deviation d_i = didl d_lam (port on the current: p = q = N, scale = 1)
+            const Ind& l = op.ind[i];
+            if (np >= MP) { ok = false; break; }
+            double lim = 1e300;
+            if (l.lamSat > 0.0) {
+                const double k3 = 1.0 / (l.L0 * l.lamSat * l.lamSat), l0 = std::fabs(indLamOp[i]);
+                const double d2 = l0 > 0.0 ? std::sqrt(errI / (6.0 * k3 * l0)) : 1e300, d3 = std::cbrt(errI / (2.0 * k3));
+                lim = (d2 < d3 ? d2 : d3) * inds[i].didl;
+            }
+            port[np].p = -1 - i; port[np].q = N; port[np].scale = 1.0; port[np].lim = lim; ++np;
+        }
+        if (! ok) return false;
+        // Gauss-Jordan inverse with partial pivoting (as Shadow)
+        double B[N][N];
+        for (int i = 0; i < N; ++i) for (int j = 0; j < N; ++j) B[i][j] = i == j ? 1.0 : 0.0;
+        for (int k = 0; k < N; ++k) {
+            int pv = k; double m = std::fabs(A[k][k]);
+            for (int i = k + 1; i < N; ++i) if (std::fabs(A[i][k]) > m) { m = std::fabs(A[i][k]); pv = i; }
+            if (m < 1e-300) return false;
+            if (pv != k) for (int j = 0; j < N; ++j) { std::swap(A[k][j], A[pv][j]); std::swap(B[k][j], B[pv][j]); }
+            const double inv = 1.0 / A[k][k];
+            for (int j = 0; j < N; ++j) { A[k][j] *= inv; B[k][j] *= inv; }
+            for (int i = 0; i < N; ++i) {
+                if (i == k || A[i][k] == 0.0) continue;
+                const double f = A[i][k];
+                for (int j = 0; j < N; ++j) { A[i][j] -= f * A[k][j]; B[i][j] -= f * B[k][j]; }
+            }
+        }
+        for (int i = 0; i < N; ++i) for (int j = 0; j < N; ++j) AiT[j][i] = B[i][j];
+        for (int k = 0; k < KD; ++k)
+            for (int i = 0; i < N; ++i) { double s = 0.0; for (int j = 0; j < N; ++j) s += B[i][j] * U[k][j]; D[k][i] = s; }
+        for (int i = 0; i < N; ++i) {
+            double s = 0.0;
+            if (src >= 0) { if (op.src[src].into >= 0) s += B[i][op.src[src].into]; if (op.src[src].from >= 0) s -= B[i][op.src[src].from]; }
+            DI[i] = s;
+        }
+        for (int i = 0; i < N; ++i) vOp[i] = op.v[i];
+        // rail current (as Circuit::railCurrent): resistors to the rail, rail capacitors / inductors, BJT pins on the rail
+        railOp = op.railCurrent();
+        double w[N + 1 + KD];
+        for (int i = 0; i < N + 1 + KD; ++i) w[i] = 0.0;
+        const int xr = ex(kRail);
+        for (int i = 0; i < op.nRes; ++i) {
+            const Res& r = op.res[i];
+            int o = kGnd;
+            if (r.a == kRail) o = r.b; else if (r.b == kRail) o = r.a; else continue;
+            w[xr] += 1.0 / r.R; w[ex(o)] -= 1.0 / r.R;
+        }
+        for (int i = 0; i < op.nBjt; ++i) {
+            // a BJT pin on the rail: its linearised current (partials as in the stamps above)
+            const Bjt& q = op.bjt[i];
+            if (q.c != kRail && q.b != kRail && q.e != kRail) continue;
+            double dF, dR;
+            limExp((op.volt(q.b) - op.volt(q.e)) / kVt, dF);
+            limExp((op.volt(q.b) - op.volt(q.c)) / kVt, dR);
+            const double gF = q.Is / kVt * dF, gR = q.Is / kVt * dR;
+            const int ndn[3] = { q.c, q.b, q.e };
+            const double dc_[3] = { gR + gR / q.br, gF - gR - gR / q.br, -gF };
+            const double db_[3] = { -gR / q.br, gF / q.bf + gR / q.br, -gF / q.bf };
+            for (int k = 0; k < 3; ++k) {
+                if (q.c == kRail) w[ex(ndn[k])] += dc_[k];
+                if (q.b == kRail) w[ex(ndn[k])] += db_[k];
+                if (q.e == kRail) w[ex(ndn[k])] -= dc_[k] + db_[k];
+            }
+        }
+        w[N] = 0.0;
+        nRailW = 0;
+        for (int i = 0; i < N + 1 + KD; ++i) if (w[i] != 0.0) { railI[nRailW] = i; railW[nRailW] = w[i]; ++nRailW; }
+        nRailCap = 0;
+        for (int i = 0; i < nc; ++i) {
+            if (caps[i].a == kRail) { railCap[nRailCap] = i; railCapSign[nRailCap++] = 1.0; }
+            else if (caps[i].b == kRail) { railCap[nRailCap] = i; railCapSign[nRailCap++] = -1.0; }
+        }
+        nRailInd = 0;
+        for (int i = 0; i < nl; ++i) {
+            if (inds[i].a == kRail) { railInd[nRailInd] = i; railIndSign[nRailInd++] = 1.0; }
+            else if (inds[i].b == kRail) { railInd[nRailInd] = i; railIndSign[nRailInd++] = -1.0; }
+        }
+        valid = true;
+        return true;
+    }
+    // the deviations of the live circuit from the operating point (the circuit's state of this step)
+    template <class C>
+    void initFrom(const C& live)
+    {
+        for (int i = 0; i < N; ++i) { v[i] = live.v[i] - vOp[i]; e[i] = v[i]; }
+        e[N] = 0.0;
+        for (int k = 0; k < nDrive; ++k) e[N + 1 + k] = live.volt(drive[k]) - extOp[k];
+        for (int i = 0; i < nc; ++i) { caps[i].vPrev = live.cap[i].vPrev - capOp[i]; caps[i].iPrev = live.cap[i].iPrev; }
+        for (int i = 0; i < nl; ++i) { inds[i].vPrev = live.ind[i].vPrev; inds[i].iPrev = live.ind[i].iPrev - indIOp[i]; }
+    }
+    // one step with the drives at the deviations du and the source at I (same instant as the circuit's step)
+    void step(const double* du, double I)
+    {
+        double vn[N];
+        const double dI = I - srcOp;
+        for (int i = 0; i < N; ++i) vn[i] = DI[i] * dI;
+        for (int k = 0; k < nDrive; ++k) { const double a = du[k]; const double* d = D[k]; for (int i = 0; i < N; ++i) vn[i] += d[i] * a; }
+        double Jc[MC], Jl[ML];
+        for (int i = 0; i < nc; ++i) {
+            const C2& c = caps[i];
+            const double J = c.g * c.vPrev + c.iPrev;
+            Jc[i] = J;
+            if (ca[i] < N) { const double* col = AiT[ca[i]]; for (int k = 0; k < N; ++k) vn[k] += col[k] * J; }
+            if (cb[i] < N) { const double* col = AiT[cb[i]]; for (int k = 0; k < N; ++k) vn[k] -= col[k] * J; }
+        }
+        for (int i = 0; i < nl; ++i) {
+            const L2& l = inds[i];
+            const double J = l.iPrev + l.g * l.vPrev;
+            Jl[i] = J;
+            if (la[i] < N) { const double* col = AiT[la[i]]; for (int k = 0; k < N; ++k) vn[k] -= col[k] * J; }
+            if (lb[i] < N) { const double* col = AiT[lb[i]]; for (int k = 0; k < N; ++k) vn[k] += col[k] * J; }
+        }
+        for (int i = 0; i < N; ++i) { v[i] = vn[i]; e[i] = vn[i]; }
+        e[N] = 0.0;
+        for (int k = 0; k < nDrive; ++k) e[N + 1 + k] = du[k];
+        for (int i = 0; i < nc; ++i) {
+            C2& c = caps[i];
+            const double vab = e[ca[i]] - e[cb[i]];
+            c.iPrev = c.g * vab - Jc[i];
+            c.vPrev = vab;
+        }
+        for (int i = 0; i < nl; ++i) {
+            L2& l = inds[i];
+            const double vab = e[la[i]] - e[lb[i]];
+            l.iPrev = l.g * vab + Jl[i];
+            l.vPrev = vab;
+        }
+    }
+    // every port inside its linear range (margin: a fraction of the limit)
+    bool portsOk(double margin = 1.0) const
+    {
+        for (int k = 0; k < np; ++k) {
+            const Port& p = port[k];
+            const double d = p.p < 0 ? inds[-1 - p.p].iPrev : (e[p.p] - e[p.q]) * p.scale;
+            if (! (std::fabs(d) <= p.lim * margin)) { RM_LINREST_FAIL(N, k, d, p.lim * margin); return false; }
+        }
+        return true;
+    }
+    double railCurrent() const
+    {
+        double I = railOp;
+        for (int k = 0; k < nRailW; ++k) I += railW[k] * e[railI[k]];
+        for (int k = 0; k < nRailCap; ++k) I += railCapSign[k] * caps[railCap[k]].iPrev;
+        for (int k = 0; k < nRailInd; ++k) I += railIndSign[k] * inds[railInd[k]].iPrev;
+        return I;
+    }
+    // the state back into the circuit (node voltages, companion states, inductor flux, device currents)
+    template <class C>
+    void writeBack(C& live) const
+    {
+        for (int i = 0; i < N; ++i) live.v[i] = vOp[i] + v[i];
+        for (int i = 0; i < nc; ++i) { live.cap[i].vPrev = capOp[i] + caps[i].vPrev; live.cap[i].iPrev = caps[i].iPrev; }
+        for (int i = 0; i < nl; ++i) {
+            Ind& l = live.ind[i];
+            l.vPrev = inds[i].vPrev;
+            const double iL = indIOp[i] + inds[i].iPrev;
+            double lam = indLamOp[i] + inds[i].iPrev / inds[i].didl;
+            for (int k = 0; k < 8; ++k) { double ii, d; C::indCurve(l, lam, ii, d); const double st = (ii - iL) / d; lam -= st; if (std::fabs(st) <= 1e-15 * (std::fabs(lam) + 1e-30)) break; }
+            l.lam = lam; l.iPrev = iL;
+        }
+        live.evalDevices();
+        live.restResume();
+    }
 };
 
 } // namespace mna

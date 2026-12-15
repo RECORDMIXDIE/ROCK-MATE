@@ -65,6 +65,7 @@ private:
     bool dragging = false;
     float dragY = 0.f;
     int dragStartRhythm = 0;
+    SpriteCache sprites { 2 };         // everything but the pointer, per selection: the pointer's animation copies it
 };
 
 class StaveBox : public Live
@@ -79,6 +80,7 @@ private:
     Pattern pattern;
     bool selected = false, live = false, accents = true, valid = false;
     int step = -1;
+    SpriteCache sprites { 20 };        // one image per (pattern, selection, step): a playing box is copied, not drawn
 };
 
 class RoundButton : public Live
@@ -98,6 +100,7 @@ public:
 private:
     const Kind kind;
     bool on = false, held = false;
+    SpriteCache sprites { 4 };
 };
 
 class SoloRateBox : public Live
@@ -111,6 +114,7 @@ private:
     const int i;
     int sel = -1;
     bool held = false;
+    SpriteCache sprites { 4 };
 };
 
 class MatrixBand : public Live
@@ -132,20 +136,44 @@ public:
     void clickReset();
 private:
     float rowY(int v) const { return 530.f + 26.f * float(v); }
+    juce::Rectangle<int> columnArea(int s) const;      // the integer box holding one column's four cells (sprite area)
+    void drawColumn(juce::Graphics& g, int s, bool isCur) const;
+    SpriteCache columnSprites { 40 };        // per column and state (current or not; its hits)
     std::array<juce::uint32, 7> stripState() const;
     Pattern pattern;
     int n = 16, b = 4, cur = -1;
-    float glow[kMaxVoices] {};
     int notes[kMaxVoices] {};
-    std::array<juce::String, kMaxVoices> padNames, outTexts;      // built when they change, not per paint
+    std::array<juce::String, kMaxVoices> outTexts;                // built when they change, not per paint
     bool initialised = false;
     int letter = 3, bank = 0;
     bool userEdited = false, undoAvailable = false;
     juce::String notice;
     juce::uint32 noticeUntil = 0, armedUntil = 0, undoUntil = 0;
+    void refreshStrip();                                // the strip's text and hit area, when its state changes
+    juce::String stripText;
     std::array<juce::uint32, 7> lastStrip {};          // what the strip shows depends on (no strings built per tick)
     bool stripValid = false;
     mutable juce::Rectangle<float> resetHit;
+};
+
+// A matrix pad (BASS SNARE HI-HAT TOM): glows with the engine's own envelope of its voice (UI06). Its own opaque component
+// with the panel's plain ground baked into its images (nothing of the static face lies under the pads), so a glow frame
+// paints the pad alone: JUCE skips the static layer and the matrix under an opaque sibling. Clicks pass through to the
+// matrix band, which strikes the voice.
+class PadView : public Live
+{
+public:
+    PadView(Ctx& c, int voice);
+    void update(const UiModel& m) override;
+    void paint(juce::Graphics& g) override;
+    static juce::Rectangle<float> padRect(int voice) { return { 30.f, 530.f + 26.f * float(voice), 74.f, 22.f }; }
+    float glowLevel() const { return glow; }
+private:
+    const int v;
+    float glow = 0.f;
+    std::uint32_t ticks = 0;
+    juce::String name;
+    SpriteCache sprites { 26 };        // per glow level (1/24 steps)
 };
 
 class TempoReadout : public Live

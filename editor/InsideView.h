@@ -51,6 +51,9 @@ public:
 private:
     std::array<bool, 5> lamp {};
     int shownStep = -2, shownLength = -2;
+    static juce::Rectangle<float> lampDot(int i);      // inner coordinates
+    static juce::Rectangle<float> counterBox();
+    SpriteCache lampSprites { 10 }, counterSprites { 18 };
     juce::String counter;
 };
 

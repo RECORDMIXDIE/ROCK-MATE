@@ -232,34 +232,59 @@ void SignalPath::update(const UiModel& m)
         l[3] = env > 0.05f;
         l[4] = m.d.outPeakDb > -36.f;
     }
+    // repaint only what changed: a lamp (with its halo), the step counter
+    const auto local = [this](juce::Rectangle<float> r) { return r.translated(float(-getX()), float(-getY())).getSmallestIntegerContainer(); };
     if (m.d.step != shownStep || int(m.d.length) != shownLength) {
         shownStep = m.d.step;
         shownLength = int(m.d.length);
         counter = "step " + juce::String(m.d.step + 1) + " / " + juce::String(m.d.length);
-        lamp = l;
-        repaint();
-    } else if (l != lamp) { lamp = l; repaint(); }
+        repaint(local(counterBox()));
+    }
+    for (int i = 0; i < 5; ++i)
+        if (l[size_t(i)] != lamp[size_t(i)]) repaint(local(lampDot(i).expanded(4.f)));
+    lamp = l;
+}
+
+juce::Rectangle<float> SignalPath::lampDot(int i)
+{
+    const auto& b = kChainBoxes[i];
+    const float top = kChainMidY - chainHeight(i) * 0.5f;
+    return { b.x + b.w - 9.f - 7.f, top + 11.5f, 7.f, 7.f };
+}
+
+juce::Rectangle<float> SignalPath::counterBox()
+{
+    const auto& b = kChainBoxes[1];
+    const float top = kChainMidY - chainHeight(1) * 0.5f;
+    return { b.x + 9.f, top + 26.f, b.w - 18.f, 13.f };
 }
 
 void SignalPath::paint(juce::Graphics& g)
 {
     absolute(g);
+    // the lamps and the step counter from images (per lamp and state; per step), see SpriteCache
     for (int i = 0; i < 5; ++i) {
-        const auto& b = kChainBoxes[i];
-        const float h = chainHeight(i);
-        const float top = kChainMidY - h * 0.5f;
-        const juce::Rectangle<float> dot(b.x + b.w - 9.f - 7.f, top + 11.5f, 7.f, 7.f);
-        if (lamp[size_t(i)]) {
-            g.setColour(colour::red.withAlpha(0.35f));
-            g.fillEllipse(dot.expanded(3.f));
-        }
-        g.setColour(lamp[size_t(i)] ? colour::red : colour::boxLine);
-        g.fillEllipse(dot);
-        if (i == 1) {
-            g.setColour(colour::grey);
-            Fonts::get().drawInBox(g, style::mono(9.5f), counter, { b.x + 9.f, top + 26.f, b.w - 18.f, 13.f }, -1);
-        }
+        const juce::Rectangle<float> dot = lampDot(i);
+        const auto area = dot.expanded(4.f).getSmallestIntegerContainer();
+        if (! g.clipRegionIntersects(area)) continue;
+        const bool lit = lamp[size_t(i)];
+        lampSprites.draw(g, SpriteKey().add(std::uint64_t(i)).add(lit), area, [dot, lit](juce::Graphics& ig) {
+            if (lit) {
+                ig.setColour(colour::red.withAlpha(0.35f));
+                ig.fillEllipse(dot.expanded(3.f));
+            }
+            ig.setColour(lit ? colour::red : colour::boxLine);
+            ig.fillEllipse(dot);
+        });
     }
+    const auto box = counterBox();
+    const auto area = box.getSmallestIntegerContainer();
+    if (g.clipRegionIntersects(area))
+        counterSprites.draw(g, SpriteKey().add(std::uint64_t(shownStep + 2)).add(std::uint64_t(shownLength + 2)), area,
+                            [this, box](juce::Graphics& ig) {
+                                ig.setColour(colour::grey);
+                                Fonts::get().drawInBox(ig, style::mono(9.5f), counter, box, -1);
+                            });
 }
 
 // ---- LearnButton --------------------------------------------------------------------------------------------------------------------

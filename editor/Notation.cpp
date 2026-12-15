@@ -57,20 +57,29 @@ void text(juce::Graphics& g, Face f, float size, const juce::String& t, float x,
 }
 } // namespace
 
+float staveStepX(float bx, const Pattern& p, int i)
+{
+    const float x0 = bx + 40.f, x1 = bx + kBoxW - 10.f;
+    const int n = juce::jlimit(1, kMaxSteps, int(p.length));
+    const int b = juce::jlimit(1, 8, int(p.stepsPerBeat));
+    const int beats = (n + b - 1) / b;
+    const float beat = (x1 - x0) / float(beats);
+    return x0 + 3.f + float(i) * beat / float(b);
+}
+
 void drawStaveBox(juce::Graphics& g, const StaveDraw& s)
 {
     if (s.pattern == nullptr) return;
     const Pattern& p = *s.pattern;
     const float bx = s.bx, by = s.by;
     const float top = by + 20.f, sp = 6.6f;
-    const float x0 = bx + 40.f, x1 = bx + kBoxW - 10.f;
+    const float x1 = bx + kBoxW - 10.f;
     const int n = juce::jlimit(1, kMaxSteps, int(p.length));
     const int b = juce::jlimit(1, 8, int(p.stepsPerBeat));
     const int beats = (n + b - 1) / b;
-    const float beat = (x1 - x0) / float(beats);
     const juce::Colour W = colour::white, RED = colour::red;
     auto col = [&](int i) { return (s.selected && s.live && i == s.currentStep) ? RED : W; };
-    auto X = [&](int i) { return x0 + 3.f + float(i) * beat / float(b); };
+    auto X = [&](int i) { return staveStepX(bx, p, i); };
 
     // box
     const juce::Rectangle<float> box(bx, by, kBoxW, kBoxH);

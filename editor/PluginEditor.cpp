@@ -91,7 +91,7 @@ void RockMateEditor::showView(shell::View v)
     tick();
 }
 
-void RockMateEditor::tick()
+void RockMateEditor::tick(bool fromTimer)
 {
     // a session or preset loaded while open: follow its view and size
     if (proc.stateLoadSerial() != seenStateLoads) {
@@ -105,7 +105,8 @@ void RockMateEditor::tick()
         proc.setUiScalePercent(pendingScale);
         pendingScale = 0;
     }
-    const ui::UiModel m = ui::UiModel::poll(proc);
+    ui::UiModel m = ui::UiModel::poll(proc);
+    m.fromTimer = fromTimer;
     if (view == shell::View::panel) panelView->update(m);
     else insideView->update(m);
     if (overlayLayer->isOpen()) overlayLayer->update(m);

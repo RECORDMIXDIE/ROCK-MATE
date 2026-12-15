@@ -27,6 +27,9 @@ struct StaveDraw {
 };
 
 void drawStaveBox(juce::Graphics& g, const StaveDraw& s);
+// where step i's note stands in a box at bx (inner coordinates; the notehead's centre). What changes from one step to the
+// next lies within [x - 8, x + 10] of the old and the new step's x (playhead, red heads, stems, flags), full box height.
+float staveStepX(float bx, const Pattern& p, int i);
 // one of the three SOLO boxes: 0 quarter, 1 two 8ths, 2 four 16ths of SD + BD; red notes while held and selected
 void drawSoloBox(juce::Graphics& g, int index, bool selected, bool held);
 
