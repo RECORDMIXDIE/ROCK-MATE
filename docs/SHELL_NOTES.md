@@ -119,7 +119,7 @@ voices (a reopened session starts at step 1, ST04). An explicit OS RENDER choice
 
 ## 8. Presets (PS01-PS03, MN01-MN04)
 
-One bar, one menu: Default first; USER (A-Z, or "NONE SAVED YET / THE DISK SAVES ONE"); STOCK. Arrows walk that order
+One bar, one menu: Default first; USER (A-Z, or "NONE SAVED YET / SAVE WITH THE DISK ICON"); STOCK. Arrows walk that order
 and wrap. A preset holds every parameter except RUN, CLOCK, SOLO, OS PLAY, OS RENDER and BYPASS (the transport and
 the session's quality choices are not a sound); a USER preset also holds the six USER patterns and the unit seed. Default
 and STOCK never touch the patterns or the unit. The floppy opens a name field in the box (pre-filled: the current USER
@@ -132,6 +132,17 @@ STOCK (from the real controls only; plain names; **values are the stub's laws an
 reference engine**): Fresh Battery (D, BATTERY 100 %), Tired Battery (F, slower, BATTERY 18 %), Low Bass Drum (B, BD PIT
 22 %, BD LEN 70 %, BD VOL 62 %), Short Bass Drum (C, BD LEN 18 %, BD PIT 68 %), More Noise (E, NOISE 74 %, GAIN 66 %, HH
 VOL 70 %), Direct Outs via Amp (A, VIA OUTPUT STAGE, VELOCITY on).
+
+### The matrix rule and RESET TO ROM (lead decision, 15 Dec 2026)
+
+USER slots start as copies of ROM. A diode click on the USER bank edits USER. On the ROM bank: if USER <letter> still
+equals ROM <letter>, the ROM pattern is copied, the edit applied there and the bank switched to USER (the approved
+behaviour); if USER <letter> already differs, the click is NOT applied, the bank switches to USER so the artist sees the
+edits, and the strip under the matrix says "USER D HOLDS YOUR EDITS — SHOWN" for 3.5 s. With USER shown and edited, the
+strip offers "RESET D TO ROM" (right end; right-click on the band arms it too): the first click arms it ("CLICK AGAIN TO
+RESET D", red, 3 s), the second resets, then "USER D RESET TO ROM · UNDO" restores the previous pattern for 8 s (the
+processor keeps the undo until a newer edit of that letter, a preset or a session load). No edit while SOLO is held
+(the panel's SOLO or the MIDI SOLO note).
 
 ## 9. The editor
 
@@ -174,10 +185,11 @@ VOL 70 %), Direct Outs via Amp (A, VIA OUTPUT STAGE, VELOCITY on).
 
 | Run | Result |
 |---|---|
-| `rm_shell_tests` (no JUCE): table round trips and texts, defaults (OS 1x/1x), session/preset subsets, ROM = the lead's table, matrix rule, MIDI map, note names, session and preset text (round trip, damaged / foreign), menu order and navigation, STOCK distinctness, the DRAG MIDI file parsed back | **891 checks, 0 failed** |
-| `rm_wrapper_tests` (real processor and editor, xvfb): identity, buses and layouts; 22 parameters; SYNC steps on the 16th grid to the sample at block sizes 512, 509, 64, 2048 (BD of step 7 at sample 36000, step 9 at 48000); bit-identical output for 512- vs 509-sample blocks on all 10 channels; the shell's output = a directly driven engine's; zero allocations in `processBlock`; MIDI offsets (C1 at sample 100: the BD direct out is silent before it and its first non-zero sample is 101, the sine's first), rhythm select, SOLO, START/STOP, learn, velocity; matrix edit reaches the engine (BD at step 2 = sample 6000); bypass to exact silence, no click, counter running; `processBlockBypassed`; state round trip and repeated recall; presets on disk; DRAG MIDI file; the editor's size, aspect, every control kind with its gestures, menus (open, extend the box, Escape, outside click, keyboard), typed entry, save from the floppy | **256 checks, 0 failed** with `--snapshots` (240 without) |
+| Silence and onsets in the tests | thresholds, so an engine with a physical idle floor passes: silent = peak at or below -90 dBFS, onset = first sample above -60 dBFS (within 1 ms of the note); bypass after its fade stays EXACT zero; the bit-identity checks (block size, L = R, shell = direct engine) stay exact and assume a deterministic engine |
+| `rm_shell_tests` (no JUCE): table round trips and texts, defaults (OS 1x/1x), session/preset subsets, ROM = the lead's table, matrix rule, MIDI map, note names, session and preset text (round trip, damaged / foreign), menu order and navigation, STOCK distinctness, the DRAG MIDI file parsed back | **895 checks, 0 failed** |
+| `rm_wrapper_tests` (real processor and editor, xvfb): identity, buses and layouts; 22 parameters; SYNC steps on the 16th grid to the sample at block sizes 512, 509, 64, 2048 (BD of step 7 at sample 36000, step 9 at 48000); bit-identical output for 512- vs 509-sample blocks on all 10 channels; the shell's output = a directly driven engine's; zero allocations in `processBlock`; MIDI offsets (C1 at sample 100: the BD direct out is silent before it, onset above -60 dBFS within 1 ms; the stub's is at 101), rhythm select, SOLO, START/STOP, learn, velocity; matrix edit reaches the engine (BD at step 2 = sample 6000); bypass to exact silence, no click, counter running; the matrix rule (ROM click copies an unedited letter, shows USER when it holds edits) and RESET TO ROM with confirmation and UNDO, through the processor and through the panel; `processBlockBypassed`; state round trip and repeated recall; presets on disk; DRAG MIDI file; the editor's size, aspect, every control kind with its gestures, menus (open, extend the box, Escape, outside click, keyboard), typed entry, save from the floppy | **275 checks, 0 failed** with `--snapshots` (257 without) |
 | pluginval 1.0.4 (Tracktion's Linux release binary), `--validate-in-process`, on the built Linux `ROCK-MATE.vst3`, xvfb | **SUCCESS at strictness 8 and at strictness 10** (25 test groups each, exit 0). One earlier run (strictness 8, with JUCE's generic editor in place of the panel) printed SUCCESS and then crashed in pluginval's own Linux run loop at exit (backtrace inside the pluginval binary, after the plugin was unloaded); it did not recur with the panel. |
-| Snapshots `docs/snapshots/*_100.png`, `*_200.png` | panel default (playing, step 7), SOLO held, USER D edited, F (triplets, 12 columns), preset menu open, OS menu open, bypassed, inside view |
+| Snapshots `docs/snapshots/*_100.png`, `*_200.png` | panel default (playing, step 7), SOLO held, USER D edited, USER edits shown after a ROM click (notice + RESET D TO ROM), F (triplets, 12 columns), preset menu open, OS menu open, bypassed, inside view |
 | Comparison with the mockups | `tools/compare_snapshots.py`: the panel default against Chrome's render of `Faceplate.dc.html` at the same step: 1.05 % of pixels differ by more than 40/255, all at anti-aliased edges, the knob values the two defaults set differently, and the CLOCK segment (state difference) |
 
 Not tested here: macOS (CoreGraphics text, HiDPI, the window), Ableton Live (scan, buses, DRAG MIDI drop, automation),
@@ -193,7 +205,7 @@ cmake --build ../build-rm --target RockMate_VST3 rm_shell_tests rm_wrapper_tests
 ../build-rm/rm_shell_tests
 xvfb-run -a -s "-screen 0 2560x1600x24" ../build-rm/rm_wrapper_tests_artefacts/Release/rm_wrapper_tests --snapshots docs/snapshots
 xvfb-run -a pluginval --strictness-level 8 --validate-in-process --validate ../build-rm/RockMate_artefacts/Release/VST3/ROCK-MATE.vst3
-tools/check_route.sh                       # bash -n / sh -n / shellcheck / actionlint / YAML on the route
+tools/check_route.sh                       # bash -n / sh -n / shellcheck / actionlint / YAML / executable bits in git
 python3 -I tools/render_mockup.py <ux/canvas/project> <Archivo[wdth,wght].ttf> resources/fonts/IBMPlexMono-Regular.ttf <out>
 python3 -I tools/compare_snapshots.py docs/snapshots <out>
 ```
@@ -222,8 +234,6 @@ juceaide). Build trees stay outside the repository or under `build*/` (ignored).
 
 - The stub's sound is meaningless; the STOCK presets' values were chosen on the stub's laws.
 - Live's handling of default-off aux buses and of the DRAG MIDI drop is unverified (no DAW).
-- The approved behaviour "a ROM edit copies ROM into USER" overwrites earlier USER edits of the same letter. It is what the
-  mockup does; an undo or a guard may be wanted (UX question for the user).
 - The panel has no beat lamp (PANEL V2 has none); the selected stave's playhead and the matrix column carry the beat.
 - macOS-only paths (CoreGraphics text metrics, the resizer in Live's window, HiDPI) are first exercised by the workflow's
   snapshots; review `logs/snapshots/` from the first run (MN04).

@@ -7,9 +7,13 @@ workflow never ran) to the runner that starts for this public repository: **`mac
 
 **Read this first.**
 
-- **Status: the workflow has not run yet.** It was written and checked statically on 15 Dec 2026 (YAML parse, actionlint
-  1.7.12 with shellcheck 0.11.0 on every `run:` block, `bash -n` / `sh -n` and shellcheck on every script:
-  `tools/check_route.sh` -> PASS). Expect the first run to need corrections (open risks, section 6).
+- **Status: written and checked statically on 15 Dec 2026, then run by the lead (below).** Static checks (YAML parse, actionlint
+  1.7.12 with shellcheck 0.11.0 on every `run:` block, `bash -n` / `sh -n` and shellcheck on every script, and every
+  shebang file under `scripts/` and `tools/` executable in git (mode 100755): `tools/check_route.sh` -> PASS).
+  **Update (lead, 15 Dec 2026): run 49506504683 on commit 14ea8c7 is GREEN** (build, tests, pluginval strictness 8
+  natively on x86_64, package, both slices inspected, install + verify, pluginval on the installed copy, published to
+  `installers`), after two fixes: `otool -arch all` (it had read only the host slice) and the executable bit of
+  `scripts/verify_install_macos.sh` in git (now checked by `tools/check_route.sh`).
 - **The engine in the tree is the STUB** (`engine/ENGINE_SOURCE.txt` "kind: STUB"). A package built now is named
   `RECORDMIXDIE_ROCK-MATE_0.1.0_macOS_Universal_STUB_ENGINE_ROUTE_TEST.pkg` and is **NOT FOR THE USER**.
 - **Intel runner**: the x86_64 slice is built, tested, validated (pluginval) and loaded natively on real Intel hardware.

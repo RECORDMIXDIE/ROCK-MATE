@@ -379,7 +379,7 @@ void SoloRateBox::mouseDown(const juce::MouseEvent&) { ctx.p.setPlainAsGesture(k
 // ---- MatrixBand ---------------------------------------------------------------------------------------------------------------------
 MatrixBand::MatrixBand(Ctx& c) : Live(c)
 {
-    setBounds(30, 530, 688, 100);
+    setBounds(30, 530, 688, 120);           // the four rows (530..630) and the strip under them (636..648)
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
     setTitle("DIODE MATRIX");
 }
@@ -411,6 +411,15 @@ void MatrixBand::update(const UiModel& m)
             if (s >= 0 && s < n) repaint(cellRect(0, s).getUnion(cellRect(numVoices() - 1, s)).expanded(1.f).translated(-30.f, -530.f).getSmallestIntegerContainer());
         cur = c;
     }
+    letter = m.rhythm;
+    bank = m.bank;
+    userEdited = m.edited[m.rhythm];
+    const int ur = ctx.p.undoResetRhythm();
+    const auto now = juce::Time::getMillisecondCounter();
+    undoAvailable = ur == m.rhythm && now < undoUntil;
+    if (notice.isNotEmpty() && now >= noticeUntil) notice.clear();
+    const juce::String st = stripState();
+    if (st != lastStrip) { lastStrip = st; repaint(0, 104, getWidth(), 16); }
     for (int v = 0; v < numVoices(); ++v) {
         // the pad glows with the engine's own envelope of that voice (UI06: truthful), quantised to avoid idle repaints
         const float e = m.engineRan ? juce::jlimit(0.f, 1.f, m.d.envelope[v] * 1.6f) : 0.f;
@@ -447,15 +456,78 @@ void MatrixBand::paint(juce::Graphics& g)
         const juce::String out = juce::String::fromUTF8("\xE2\x86\x92") + juce::String(v + 2) + " " + juce::String(shell::noteName(notes[v]));
         f.drawInBox(g, style::mono(9.5f), out, { 666.f, rowY(v) + 4.5f, 52.f, 13.f }, 1);
     }
+    // the strip: notice (left, red) and the reset / undo control (right)
+    const TextStyle strip = style::lbl(9.f);
+    if (notice.isNotEmpty()) {
+        g.setColour(colour::red);
+        f.drawInBox(g, strip, notice, { 112.f, 636.f, 400.f, 11.f }, -1);
+    }
+    const juce::String rt = resetText();
+    resetHit = {};
+    if (rt.isNotEmpty()) {
+        const float w = f.width(strip, rt);
+        const juce::Rectangle<float> r(718.f - w, 636.f, w, 11.f);
+        const bool armed = juce::Time::getMillisecondCounter() < armedUntil;
+        g.setColour(armed ? colour::red : (undoAvailable ? colour::white : colour::grey));
+        f.drawInBox(g, strip, rt, r, -1);
+        g.setColour(armed || undoAvailable ? colour::tin : colour::dim);
+        g.fillRect(r.getX(), r.getBottom() + 1.f, w - strip.tracking * strip.size, 1.f);
+        resetHit = r.expanded(4.f, 4.f);
+    }
+}
+
+juce::String MatrixBand::resetText() const
+{
+    const juce::String l = juce::String::charToString(juce::juce_wchar('A' + letter));
+    if (undoAvailable) return "USER " + l + juce::String::fromUTF8(" RESET TO ROM \xC2\xB7 UNDO");
+    if (bank != 1 || ! userEdited) return {};
+    if (juce::Time::getMillisecondCounter() < armedUntil) return "CLICK AGAIN TO RESET " + l;
+    return "RESET " + l + " TO ROM";
+}
+
+juce::String MatrixBand::stripState() const { return notice + "|" + resetText(); }
+
+void MatrixBand::clickReset()
+{
+    const auto now = juce::Time::getMillisecondCounter();
+    if (undoAvailable) {                                   // UNDO
+        ctx.p.undoResetUserToRom();
+        undoUntil = 0;
+        undoAvailable = false;
+    } else if (bank == 1 && userEdited) {
+        if (now < armedUntil) {                            // confirmed
+            armedUntil = 0;
+            if (ctx.p.resetUserToRom(letter)) { undoUntil = now + 8000u; undoAvailable = true; userEdited = false; }
+        } else {
+            armedUntil = now + 3000u;                      // armed: click again within 3 s
+        }
+    }
+    lastStrip = stripState();
+    repaint(0, 104, getWidth(), 16);
 }
 
 void MatrixBand::mouseDown(const juce::MouseEvent& e)
 {
     const auto p = inner(e);
+    if (! resetHit.isEmpty() && resetHit.contains(p)) { clickReset(); return; }
+    if (e.mods.isPopupMenu()) {                            // right-click: arm the reset of the current USER letter
+        if (bank == 1 && userEdited && juce::Time::getMillisecondCounter() >= armedUntil) clickReset();
+        return;
+    }
     for (int v = 0; v < numVoices(); ++v) {
         if (padRect(v).contains(p)) { ctx.p.padHit(v, 1.0f); return; }
         for (int s = 0; s < n; ++s)
-            if (cellRect(v, s).contains(p)) { ctx.p.matrixClick(v, s); return; }
+            if (cellRect(v, s).contains(p)) {
+                const auto r = ctx.p.matrixClick(v, s);
+                if (r == shell::MatrixClick::showUserEdits) {
+                    notice = "USER " + juce::String::charToString(juce::juce_wchar('A' + ctx.p.getIndex(kRhythm)))
+                           + juce::String::fromUTF8(" HOLDS YOUR EDITS \xE2\x80\x94 SHOWN");
+                    noticeUntil = juce::Time::getMillisecondCounter() + 3500u;
+                    lastStrip = stripState();
+                    repaint(0, 104, getWidth(), 16);
+                }
+                return;
+            }
     }
 }
 

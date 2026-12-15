@@ -21,10 +21,16 @@ bool hasHit(const Pattern& p, int voice, int step);
 void setHit(Pattern& p, int voice, int step, bool on);
 void toggleHit(Pattern& p, int voice, int step);
 
-// What a matrix click does (the approved mockup): on a USER rhythm the USER pattern changes; on a ROM rhythm the ROM
-// pattern is first copied into USER (the same letter), the cell is toggled there and the bank becomes USER. Returns true
-// if the bank must switch to USER. SOLO held: no edit (the fill is not editable); returns false and changes nothing.
-bool applyMatrixClick(UserBank& user, int bank, int rhythm, bool soloHeld, int voice, int step, bool& changed);
+// What a matrix click does (lead decision, 15 Dec 2026: protects the artist's work). USER slots start as copies of ROM.
+//  - bank USER: the cell of USER <letter> toggles                                              -> editedUser
+//  - bank ROM, USER <letter> still equals ROM <letter>: copy, toggle there, switch to USER     -> copiedFromRom
+//  - bank ROM, USER <letter> already differs from ROM: the click is NOT applied; the bank switches to USER so the artist
+//    sees the edits there (the panel says so)                                                 -> showUserEdits
+//  - SOLO held (the fill is not editable), an invalid voice or a step past the pattern: nothing -> none
+enum class MatrixClick { none, editedUser, copiedFromRom, showUserEdits };
+MatrixClick applyMatrixClick(UserBank& user, int bank, int rhythm, bool soloHeld, int voice, int step);
+inline bool switchesToUser(MatrixClick c) { return c == MatrixClick::copiedFromRom || c == MatrixClick::showUserEdits; }
+inline bool changesPattern(MatrixClick c) { return c == MatrixClick::editedUser || c == MatrixClick::copiedFromRom; }
 
 // The pattern in force for the panel: the fill while SOLO is held, else ROM or USER of the selected letter.
 const Pattern& patternInForce(const UserBank& user, int bank, int rhythm, bool solo);

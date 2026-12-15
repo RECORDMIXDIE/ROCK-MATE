@@ -40,7 +40,7 @@ struct MenuRow {
 // Default; heading USER; the user's presets A-Z, or one unselectable note; heading STOCK; the stock presets in order.
 // Default is never repeated inside STOCK (master PS01).
 std::vector<MenuRow> buildPresetMenu(const std::vector<std::string>& sortedUserNames);
-constexpr const char* kEmptyUserNote = "NONE SAVED YET\nTHE DISK SAVES ONE";   // two lines on the panel
+constexpr const char* kEmptyUserNote = "NONE SAVED YET\nSAVE WITH THE DISK ICON";   // two lines on the panel
 
 std::vector<PresetRef> navigationOrder(const std::vector<std::string>& sortedUserNames);   // Default -> USER -> STOCK
 PresetRef stepPreset(const std::vector<PresetRef>& order, const PresetRef& current, int direction);   // wraps

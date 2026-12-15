@@ -69,16 +69,21 @@ void setHit(Pattern& p, int voice, int step, bool on)
 
 void toggleHit(Pattern& p, int voice, int step) { setHit(p, voice, step, ! hasHit(p, voice, step)); }
 
-bool applyMatrixClick(UserBank& user, int bank, int rhythm, bool soloHeld, int voice, int step, bool& changed)
+MatrixClick applyMatrixClick(UserBank& user, int bank, int rhythm, bool soloHeld, int voice, int step)
 {
-    changed = false;
-    if (soloHeld || rhythm < 0 || rhythm >= kNumRhythms || voice < 0 || voice >= numVoices()) return false;
+    if (soloHeld || rhythm < 0 || rhythm >= kNumRhythms || voice < 0 || voice >= numVoices()) return MatrixClick::none;
     Pattern& target = user[size_t(rhythm)];
-    if (bank == 0) target = sanitized(romPattern(rhythm));    // a ROM edit starts from the ROM (the approved mockup)
-    if (step < 0 || step >= target.length) return false;
+    if (bank == 0) {
+        if (isEdited(user, rhythm)) return MatrixClick::showUserEdits;     // never overwrite the artist's edits
+        const Pattern rom = sanitized(romPattern(rhythm));
+        if (step < 0 || step >= rom.length) return MatrixClick::none;
+        target = rom;
+        toggleHit(target, voice, step);
+        return MatrixClick::copiedFromRom;
+    }
+    if (step < 0 || step >= target.length) return MatrixClick::none;
     toggleHit(target, voice, step);
-    changed = true;
-    return bank == 0;
+    return MatrixClick::editedUser;
 }
 
 const Pattern& patternInForce(const UserBank& user, int bank, int rhythm, bool solo)

@@ -54,6 +54,22 @@ struct FakePlayHead : juce::AudioPlayHead {
 
 static constexpr double kSr = 48000.0;
 
+// Silence and onsets as an engine with a physical idle floor allows (the reference engine idles near -111 dBFS rms,
+// <= -90 dBFS peak): "silent" = peak at or below -90 dBFS; "onset" = the first sample above -60 dBFS. Bypass after its
+// fade stays EXACT zero.
+static constexpr float kSilentPeak = 3.1623e-5f;   // -90 dBFS
+static constexpr float kOnset = 1.0e-3f;           // -60 dBFS
+static float peakDb(const juce::AudioBuffer<float>& b, int ch, int start, int n)
+{
+    return 20.f * std::log10(juce::jmax(1.0e-12f, b.getMagnitude(ch, start, n)));
+}
+static bool silent(const juce::AudioBuffer<float>& b, int ch, int start, int n) { return b.getMagnitude(ch, start, n) <= kSilentPeak; }
+static int onset(const juce::AudioBuffer<float>& b, int ch, int from = 0)
+{
+    for (int i = from; i < b.getNumSamples(); ++i) if (std::fabs(b.getSample(ch, i)) > kOnset) return i;
+    return -1;
+}
+
 static void enableAllBuses(RockMateProcessor& p)
 {
     auto layout = p.getBusesLayout();
@@ -205,7 +221,7 @@ static void testSequencer()
         ph.playing = false;
         auto p = makePrepared(ph, false);
         const auto r = render(*p, ph, 24000, 512);
-        CHECK(r.getMagnitude(0, 0, 24000) == 0.f, "SYNC with the host stopped is silent");
+        CHECK(silent(r, 0, 0, 24000), "SYNC with the host stopped is silent (peak %.1f dBFS)", double(peakDb(r, 0, 0, 24000)));
         setParam(*p, kClock, 1.0);
         const auto r2 = render(*p, ph, 24000, 512);
         CHECK(r2.getMagnitude(0, 0, 24000) > 0.01f, "FREE plays with the host stopped");
@@ -226,10 +242,10 @@ static void testMidi()
     const auto r = render(*p, ph, 1024, 512, { { 100, juce::MidiMessage::noteOn(1, 36, (juce::uint8) 100) } });
     const auto log = p->lastEventsForTests();
     juce::ignoreUnused(log);
-    int first = -1;
-    for (int i = 0; i < 1024 && first < 0; ++i) if (r.getSample(2, i) != 0.f) first = i;
-    CHECK(first == 101, "C1 at sample 100 strikes BD there (the sine's first non-zero sample is 101; got %d)", first);
-    for (int c : { 4, 6, 8 }) CHECK(r.getMagnitude(c, 0, 1024) == 0.f, "only the BD direct out sounds (channel %d)", c);
+    CHECK(silent(r, 2, 0, 100), "the BD direct out is silent before the note (peak %.1f dBFS)", double(peakDb(r, 2, 0, 100)));
+    const int first = onset(r, 2);
+    CHECK(first >= 100 && first <= 148, "C1 at sample 100 strikes BD there: onset (> -60 dBFS) within 1 ms (got %d)", first);
+    for (int c : { 4, 6, 8 }) CHECK(silent(r, c, 0, 1024), "only the BD direct out sounds (channel %d: %.1f dBFS)", c, double(peakDb(r, c, 0, 1024)));
     // the events handed to the engine carry the offsets
     render(*p, ph, 512, 512, { { 37, juce::MidiMessage::noteOn(1, 42, 0.5f) }, { 300, juce::MidiMessage::noteOn(10, 38, 1.0f) } });
     auto ev = p->lastEventsForTests();
@@ -295,9 +311,24 @@ static void testEditAndBypass()
     CHECK(d.lastHit[0] == 6000u && d.bank == 1, "the engine plays the edit: BD at step 2 = sample 6000 (%llu)", (unsigned long long) d.lastHit[0]);
     setParam(*p, kSolo, 1.0);
     const auto before = p->userPatterns()[3];
-    p->matrixClick(0, 3);
-    CHECK(shell::samePattern(before, p->userPatterns()[3]), "no edit while SOLO is held");
+    CHECK(p->matrixClick(0, 3) == shell::MatrixClick::none, "no edit while SOLO is held");
+    CHECK(shell::samePattern(before, p->userPatterns()[3]), "USER D unchanged");
     setParam(*p, kSolo, 0.0);
+    // lead decision: a ROM click while USER D holds edits applies nothing and shows USER D
+    setParam(*p, kBank, 0.0);
+    const auto edits = p->userPatterns()[3];
+    CHECK(p->matrixClick(2, 4) == shell::MatrixClick::showUserEdits, "ROM click with USER edits: show them");
+    CHECK(shell::samePattern(edits, p->userPatterns()[3]) && p->getIndex(kBank) == 1, "the edits are kept and shown (bank USER)");
+    // RESET TO ROM, undoable
+    CHECK(p->resetUserToRom(3) && ! p->isUserEdited(3) && p->undoResetRhythm() == 3, "RESET D TO ROM");
+    CHECK(! p->resetUserToRom(3), "a second reset has nothing to do");
+    CHECK(p->undoResetUserToRom() && shell::samePattern(edits, p->userPatterns()[3]) && ! p->canUndoReset(), "UNDO restores USER D");
+    p->resetUserToRom(3);
+    setParam(*p, kBank, 0.0);
+    CHECK(p->matrixClick(0, 5) == shell::MatrixClick::copiedFromRom, "after a reset a ROM click copies again");
+    CHECK(! p->canUndoReset(), "a newer edit drops the stale undo");
+    p->matrixClick(0, 5);                    // back to the ROM state
+    p->matrixClick(0, 1);                    // the step-2 edit again, for what follows
 
     // bypass: a 10 ms fade to exact silence; the counter carries on
     setParam(*p, kClock, 1.0);
@@ -543,6 +574,29 @@ static void testEditor(const juce::File& dir)
     clickInner(band, band.padRect(1).getCentre());
     render(*p, ph, 512, 512);
     CHECK(p->lastEventsForTests().count >= 1, "a pad strikes");
+    // a ROM click while USER D holds edits: nothing applied, USER shown, the band says so (lead decision)
+    p->setPlainAsGesture(kBank, 0);
+    ed->tick();
+    const auto keep = p->userPatterns()[3];
+    clickInner(band, band.cellRect(0, 5).getCentre());
+    CHECK(shell::samePattern(keep, p->userPatterns()[3]) && p->getIndex(kBank) == 1, "the panel keeps USER D's edits and shows USER");
+    CHECK(band.noticeText().startsWith("USER D HOLDS YOUR EDITS"), "the band's notice (%s)", band.noticeText().toRawUTF8());
+    ed->tick();
+    CHECK(band.resetText() == "RESET D TO ROM", "the reset control is offered (%s)", band.resetText().toRawUTF8());
+    band.createComponentSnapshot(band.getLocalBounds());          // paint, so the control's hit area exists
+    clickInner(band, band.resetRect().getCentre());
+    CHECK(p->isUserEdited(3) && band.resetText() == "CLICK AGAIN TO RESET D", "one click only arms it (%s)", band.resetText().toRawUTF8());
+    band.createComponentSnapshot(band.getLocalBounds());
+    clickInner(band, band.resetRect().getCentre());
+    CHECK(! p->isUserEdited(3), "the second click resets USER D to ROM");
+    ed->tick();
+    CHECK(band.resetText().endsWith("UNDO"), "UNDO is offered (%s)", band.resetText().toRawUTF8());
+    band.clickReset();
+    CHECK(shell::samePattern(keep, p->userPatterns()[3]), "UNDO restores the edits");
+    ed->tick();
+    // right-click arms it too
+    band.mouseDown(mouseAt(band, band.cellRect(1, 1).getCentre() - band.getPosition().toFloat(), juce::ModifierKeys::rightButtonModifier));
+    CHECK(band.resetText() == "CLICK AGAIN TO RESET D", "right-click on the band arms RESET");
     // footer: CLOCK, BANK, INSIDE THE TIN and back
     auto* clock = findChild<ui::SegmentedSwitch>(inner);
     if (clock != nullptr) {
@@ -655,6 +709,12 @@ static void snapshots(const juce::File& out, const juce::File& dir)
         p->matrixClick(3, 10);
         render(*p, ph, 6000 * 3, 512);
         save(ed, "panel_user_edited");
+        // a ROM click while USER D holds edits: USER shown, the notice, RESET D TO ROM offered
+        p->setPlainAsGesture(kBank, 0);
+        ed.tick();
+        auto& band = ed.panel().matrix();
+        clickInner(band, band.cellRect(2, 2).getCentre());
+        save(ed, "panel_user_edits_shown");
         // F SLOW BALLAD: triplets, 12 columns
         p->setPlainAsGesture(kBank, 0);
         p->setPlainAsGesture(kRhythm, 5);

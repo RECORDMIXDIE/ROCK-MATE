@@ -98,7 +98,14 @@ public:
     shell::UserBank userPatterns() const;
     void setUserPatterns(const shell::UserBank& bank);
     bool isUserEdited(int rhythm) const;
-    void matrixClick(int voice, int step);                  // the approved behaviour: see shell::applyMatrixClick
+    // A matrix click (shell::applyMatrixClick): edits USER, or copies an unedited ROM rhythm into USER, or, when USER
+    // <letter> already holds edits, applies nothing and switches the bank to USER so they are shown. The result says which.
+    shell::MatrixClick matrixClick(int voice, int step);
+    // RESET TO ROM for one USER letter, undoable: the previous USER pattern is kept until the next reset or undo.
+    bool resetUserToRom(int rhythm);                         // false if USER <letter> already equals ROM
+    bool canUndoReset() const;
+    int  undoResetRhythm() const;                            // the letter an undo would restore, -1 none
+    bool undoResetUserToRom();
     Pattern displayPattern(bool solo) const;         // what the staff and the matrix show
 
     // MIDI map and learn (docs/MIDI.md). any thread for reads.
@@ -198,6 +205,8 @@ private:
     shell::PresetRef presetRef;
     shell::PresetValues presetValues;
     SaveResult lastSave;
+    int undoRhythm = -1;                                     // RESET TO ROM undo: the letter and its previous USER pattern
+    Pattern undoPattern;
     bool soloGesture = false;                                // the panel's SOLO gesture is open (message thread)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RockMateProcessor)

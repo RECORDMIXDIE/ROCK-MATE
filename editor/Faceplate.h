@@ -122,13 +122,27 @@ public:
     juce::Rectangle<float> cellRect(int voice, int step) const;   // inner coordinates (tests)
     juce::Rectangle<float> padRect(int voice) const;
     int columns() const { return n; }
+    // the strip under the rows (lead decision, 15 Dec 2026): the notice after a ROM click that showed USER edits, and
+    // RESET <letter> TO ROM (click, then click again within 3 s to confirm; then UNDO for 8 s). Right-click on the band
+    // arms the reset too.
+    juce::String noticeText() const { return notice; }
+    juce::String resetText() const;                                 // what the reset control shows now ("" = hidden)
+    juce::Rectangle<float> resetRect() const { return resetHit; }   // inner coordinates (tests)
+    void clickReset();
 private:
     float rowY(int v) const { return 530.f + 26.f * float(v); }
+    juce::String stripState() const;
     Pattern pattern;
     int n = 16, b = 4, cur = -1;
     float glow[kMaxVoices] {};
     int notes[kMaxVoices] {};
     bool initialised = false;
+    int letter = 3, bank = 0;
+    bool userEdited = false, undoAvailable = false;
+    juce::String notice;
+    juce::uint32 noticeUntil = 0, armedUntil = 0, undoUntil = 0;
+    juce::String lastStrip;
+    mutable juce::Rectangle<float> resetHit;
 };
 
 class TempoReadout : public Live

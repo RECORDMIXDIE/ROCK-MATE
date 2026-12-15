@@ -92,8 +92,15 @@ void ParamKnob::update(const UiModel& m)
 {
     const float n = m.norm[id];
     juce::String t = ctx.p.valueText(id);
-    if (id == kTempo && m.idx(kClock) == 0) t = "HOST " + juce::String(m.hostBpm, 1);                    // HOST SYNC: the knob rests
-    else if (id == kTempo && m.engineRan && m.d.freeBpm > 1.f) t = juce::String(m.d.freeBpm, 1) + " BPM";  // the modelled clock now
+    if (id == kTempo) {
+        // HOST SYNC: the host's tempo (the knob rests); FREE: the engine's live modelled tempo, as the beat's tempo
+        // (the clock is one step; F's beat is 3 steps, so it reads x 4/3), the same figure as the footer
+        if (m.idx(kClock) == 0) t = "HOST " + juce::String(m.hostBpm, 1);
+        else if (m.engineRan && m.d.freeBpm > 1.f) {
+            const int spb = juce::jmax(1, int(m.patternFor(m.rhythm).stepsPerBeat));
+            t = juce::String(double(m.d.freeBpm) * 4.0 / double(spb), 1) + " BPM";
+        }
+    }
     if (n != norm || t != text) { norm = n; text = t; repaint(); }
     if (id == kBattery) setDim(m.idx(kSupply) == 0);
 }

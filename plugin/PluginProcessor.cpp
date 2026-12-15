@@ -341,6 +341,7 @@ void RockMateProcessor::setUserPatterns(const UserBank& bank)
     {
         const juce::ScopedLock sl(lock);
         for (int r = 0; r < kNumRhythms; ++r) user[size_t(r)] = sanitized(bank[size_t(r)]);
+        undoRhythm = -1;
     }
     stageToEngine();
 }
@@ -351,17 +352,52 @@ bool RockMateProcessor::isUserEdited(int rhythm) const
     return isEdited(user, rhythm);
 }
 
-void RockMateProcessor::matrixClick(int voice, int step)
+MatrixClick RockMateProcessor::matrixClick(int voice, int step)
 {
     const bool solo = soloHeld();
-    bool changed = false, toUser = false;
+    MatrixClick result = MatrixClick::none;
     {
         const juce::ScopedLock sl(lock);
-        toUser = applyMatrixClick(user, getIndex(kBank), getIndex(kRhythm), solo, voice, step, changed);
+        result = applyMatrixClick(user, getIndex(kBank), getIndex(kRhythm), solo, voice, step);
+        if (changesPattern(result) && undoRhythm == getIndex(kRhythm)) undoRhythm = -1;   // a newer edit: no stale undo
     }
-    if (! changed) return;
+    if (changesPattern(result)) stageToEngine();
+    if (switchesToUser(result)) setPlainAsGesture(kBank, 1.0);
+    return result;
+}
+
+bool RockMateProcessor::resetUserToRom(int rhythm)
+{
+    if (rhythm < 0 || rhythm >= kNumRhythms) return false;
+    {
+        const juce::ScopedLock sl(lock);
+        if (! isEdited(user, rhythm)) return false;
+        undoRhythm = rhythm;
+        undoPattern = user[size_t(rhythm)];
+        user[size_t(rhythm)] = sanitized(romPattern(rhythm));
+    }
     stageToEngine();
-    if (toUser) setPlainAsGesture(kBank, 1.0);
+    return true;
+}
+
+bool RockMateProcessor::canUndoReset() const { return undoResetRhythm() >= 0; }
+
+int RockMateProcessor::undoResetRhythm() const
+{
+    const juce::ScopedLock sl(lock);
+    return undoRhythm;
+}
+
+bool RockMateProcessor::undoResetUserToRom()
+{
+    {
+        const juce::ScopedLock sl(lock);
+        if (undoRhythm < 0) return false;
+        user[size_t(undoRhythm)] = undoPattern;
+        undoRhythm = -1;
+    }
+    stageToEngine();
+    return true;
 }
 
 Pattern RockMateProcessor::displayPattern(bool solo) const
@@ -446,6 +482,7 @@ void RockMateProcessor::setStateInformation(const void* data, int sizeInBytes)
     {
         const juce::ScopedLock sl(lock);
         user = s.user;
+        undoRhythm = -1;
         presetRef = s.preset;
         presetValues = s.presetValues;
     }

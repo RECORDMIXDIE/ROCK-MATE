@@ -103,25 +103,29 @@ static void testVoicesAndPatterns()
 
     UserBank u = romCopies();
     for (int r = 0; r < kNumRhythms; ++r) CHECK(! isEdited(u, r), "USER %c starts as a copy of ROM", 'A' + r);
-    bool changed = false;
-    // a ROM edit: copy into USER, toggle, switch to USER
-    bool toUser = applyMatrixClick(u, 0, 3, false, 0, 1, changed);
-    CHECK(toUser && changed, "ROM edit switches the bank to USER");
+    // ROM bank, USER D still a ROM copy: copy, toggle, switch to USER
+    MatrixClick c = applyMatrixClick(u, 0, 3, false, 0, 1);
+    CHECK(c == MatrixClick::copiedFromRom && switchesToUser(c) && changesPattern(c), "an unedited ROM click copies and switches");
     CHECK(hasHit(u[3], 0, 1) && isEdited(u, 3), "the toggled cell is in USER D");
-    // a USER edit keeps the bank
-    toUser = applyMatrixClick(u, 1, 3, false, 0, 1, changed);
-    CHECK(! toUser && changed && ! isEdited(u, 3), "toggling back restores the ROM copy (USER D no longer edited)");
-    // the approved rule: a later ROM edit replaces USER with a fresh ROM copy
-    applyMatrixClick(u, 1, 3, false, 2, 0, changed);
-    applyMatrixClick(u, 0, 3, false, 0, 1, changed);
-    CHECK(hasHit(u[3], 2, 0) == hasHit(romPattern(3), 2, 0) && hasHit(u[3], 0, 1), "a ROM edit starts from the ROM again");
+    // USER bank: the cell toggles, the bank stays
+    c = applyMatrixClick(u, 1, 3, false, 2, 0);
+    CHECK(c == MatrixClick::editedUser && ! switchesToUser(c), "a USER click edits USER D");
+    const Pattern edited = u[3];
+    // ROM bank while USER D holds edits: NOT applied; show USER instead (lead decision)
+    c = applyMatrixClick(u, 0, 3, false, 0, 5);
+    CHECK(c == MatrixClick::showUserEdits && switchesToUser(c) && ! changesPattern(c), "a ROM click with USER edits shows USER");
+    CHECK(samePattern(u[3], edited), "the artist's USER D is untouched");
+    // toggling back to the ROM state makes USER D a plain copy again: a ROM click then copies
+    applyMatrixClick(u, 1, 3, false, 2, 0);
+    applyMatrixClick(u, 1, 3, false, 0, 1);
+    CHECK(! isEdited(u, 3), "USER D equals ROM again");
+    CHECK(applyMatrixClick(u, 0, 3, false, 0, 1) == MatrixClick::copiedFromRom, "then a ROM click copies again");
     // SOLO held: no edit
     Pattern before = u[3];
-    toUser = applyMatrixClick(u, 1, 3, true, 0, 4, changed);
-    CHECK(! toUser && ! changed && samePattern(before, u[3]), "no edit while SOLO is held");
+    CHECK(applyMatrixClick(u, 1, 3, true, 0, 4) == MatrixClick::none && samePattern(before, u[3]), "no edit while SOLO is held");
     // F: 12 columns, step 13 does not exist
-    applyMatrixClick(u, 1, 5, false, 0, 12, changed);
-    CHECK(! changed, "no column 13 on F");
+    CHECK(applyMatrixClick(u, 1, 5, false, 0, 12) == MatrixClick::none, "no column 13 on F");
+    CHECK(applyMatrixClick(u, 0, 5, false, 0, 12) == MatrixClick::none, "no column 13 on ROM F either");
     CHECK(metaText(romPattern(5), false) == "12/8 \xC2\xB7 12 steps", "F meta");
     CHECK(metaText(romPattern(3), false) == "4/4 \xC2\xB7 16 steps", "D meta");
     Pattern bad; bad.length = 40; bad.stepsPerBeat = 0; bad.hits[0] = 0xFFFFFFFFu;
@@ -150,7 +154,7 @@ static void testSession()
 {
     SessionState a;
     for (int id = 0; id < kNumParams; ++id) a.norm[id] = snapNorm(id, float(0.13 + 0.037 * id));
-    applyMatrixClick(a.user, 0, 5, false, 3, 2, *new bool(false));
+    applyMatrixClick(a.user, 0, 5, false, 3, 2);
     a.user[1].level[0][6] = 90;
     a.midi.voiceNote[2] = 44;
     a.seed = 1234;
