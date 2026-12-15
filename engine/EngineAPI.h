@@ -1,4 +1,8 @@
-// ROCK-MATE — engine interface contract. Lead engineer, rev. 3 (15 Dec 2026): adds kSoloRate (held-SOLO repeat: quarter /
+// ROCK-MATE — engine interface contract. Lead engineer, rev. 4 (15 Dec 2026): adds kEvStart / kEvStop (sample-accurate
+// start and stop from the shell: START resets the counter to step 1 at that offset; STOP halts at that offset); setUnitSeed
+// is real-time safe (called by the shell at block start; no allocation); DisplaySnapshot gains stepPhase; parameter ids,
+// names, ranges and order are FROZEN as in the shell's engine-stub/RmParams.cpp (the reference engine must match them).
+// Rev. 3 (15 Dec 2026): adds kSoloRate (held-SOLO repeat: quarter /
 // eighth / sixteenth, default sixteenth = original); kTempo and kVolume run the USUAL way (user decision): plain 0 = SLOW /
 // OFF, 100 = QUICK / MAX; the engine maps that mirrored rotation onto the physical pot (the original turns clockwise
 // toward SLOW and toward OFF), so the law along the travel is the original's, mirrored.
@@ -110,7 +114,9 @@ enum EventType : std::uint8_t {
                          // voice through the same trigger path the matrix drives
     kEvSoloOn, kEvSoloOff,           // MIDI SOLO note held / released (OR-ed with kSolo)
     kEvSelectRhythm,     // voice = rhythm index 0..5 (from the MIDI select notes); the shell also updates kRhythm
-    kEvRestart           // start the pattern from step 0 at this offset (FREE mode START, MIDI start note)
+    kEvRestart,          // start the pattern from step 0 at this offset (FREE mode START, MIDI start note)
+    kEvStart,            // [rev 4] RUN turns on at this offset: counter to step 1 here, silent before it in this block
+    kEvStop              // [rev 4] RUN turns off at this offset
 };
 struct Event { int offset; EventType type; std::uint8_t voice; float value; };
 
@@ -119,6 +125,7 @@ struct Event { int offset; EventType type; std::uint8_t voice; float value; };
 struct DisplaySnapshot {
     std::uint32_t seq = 0;          // seqlock counter (odd while writing)
     int    step = 0;                // current counter step of the pattern in force
+    float  stepPhase = 0.f;         // [rev 4] 0..1 position within the current step
     int    length = 16, stepsPerBeat = 4;
     int    rhythm = 3, bank = 0;    // what is playing (solo overrides: soloActive)
     bool   soloActive = false, running = false, bypassed = false;
@@ -142,7 +149,7 @@ public:
     void prepare(double sampleRate, int maxBlock);   // allocates; not real-time
     void reset();                                    // clears voices, tails and the counter; keeps parameters
     void setParam(int id, double plain);             // audio thread, before process(); smoothed inside where audible
-    void setUnitSeed(std::uint32_t seed);            // component tolerances of this instance ("UNIT №"); not real-time
+    void setUnitSeed(std::uint32_t seed);            // [rev 4] component tolerances ("UNIT №"); real-time safe (no allocation)
     // USER patterns: called on the message thread; picked up by the audio thread at the next block (SPSC, lock-free).
     void stageUserPatterns(const Pattern (&user)[kNumRhythms]);
     // main: 2 channels (the machine is mono: both carry the same signal unless the spec says otherwise).
