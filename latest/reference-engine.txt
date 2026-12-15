@@ -1,0 +1,4 @@
+00b1c6ce59095b4ba9fae157876b6ffa761f08de
+build: success
+package: dist/RECORDMIXDIE_ROCK-MATE_0.1.0_macOS_Universal_REFERENCE_ENGINE_ROUTE_TEST.pkg
+run: https://github.com/RECORDMIXDIE/ROCK-MATE/actions/runs/49537102062
