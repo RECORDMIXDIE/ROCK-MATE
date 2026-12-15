@@ -1,0 +1,67 @@
+[ 14%] Building CXX object CMakeFiles/rm_shell_tests.dir/plugin/ParamSpec.cpp.o
+[ 42%] Building CXX object CMakeFiles/rm_shell_tests.dir/plugin/MidiMap.cpp.o
+[ 28%] Building CXX object CMakeFiles/rm_shell_tests.dir/tests/shell_tests.cpp.o
+[ 42%] Building CXX object CMakeFiles/rm_shell_tests.dir/plugin/Patterns.cpp.o
+[ 57%] Building CXX object CMakeFiles/rm_shell_tests.dir/plugin/StateCodec.cpp.o
+[ 71%] Building CXX object CMakeFiles/rm_shell_tests.dir/plugin/PresetModel.cpp.o
+[ 85%] Building CXX object CMakeFiles/rm_shell_tests.dir/engine/RmParams.cpp.o
+[100%] Linking CXX executable rm_shell_tests
+[100%] Built target rm_shell_tests
+[  2%] Generating juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData1.cpp, juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData2.cpp, juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData3.cpp, juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData4.cpp, juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData5.cpp, juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData6.cpp, juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData7.cpp, juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData8.cpp, juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData9.cpp, juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData10.cpp, juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData11.cpp, juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData12.cpp, juce_binarydata_rm_ui_data/JuceLibraryCode/RmUiData.h
+[  4%] Building CXX object CMakeFiles/rm_ui_data.dir/juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData1.cpp.o
+[  8%] Building CXX object CMakeFiles/rm_ui_data.dir/juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData3.cpp.o
+[  6%] Building CXX object CMakeFiles/rm_ui_data.dir/juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData2.cpp.o
+[ 11%] Building CXX object CMakeFiles/rm_ui_data.dir/juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData4.cpp.o
+[ 13%] Building CXX object CMakeFiles/rm_ui_data.dir/juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData6.cpp.o
+[ 15%] Building CXX object CMakeFiles/rm_ui_data.dir/juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData8.cpp.o
+[ 20%] Building CXX object CMakeFiles/rm_ui_data.dir/juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData9.cpp.o
+[ 20%] Building CXX object CMakeFiles/rm_ui_data.dir/juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData11.cpp.o
+[ 22%] Building CXX object CMakeFiles/rm_ui_data.dir/juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData5.cpp.o
+[ 24%] Building CXX object CMakeFiles/rm_ui_data.dir/juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData10.cpp.o
+[ 26%] Building CXX object CMakeFiles/rm_ui_data.dir/juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData12.cpp.o
+[ 28%] Building CXX object CMakeFiles/rm_ui_data.dir/juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData7.cpp.o
+[ 31%] Linking CXX static library librm_ui_data.a
+[ 31%] Built target rm_ui_data
+[ 33%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/tests/wrapper_tests.cpp.o
+[ 35%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/dsp/RmEngine.cpp.o
+[ 37%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/engine/RmParams.cpp.o
+[ 40%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/plugin/ParamSpec.cpp.o
+[ 42%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/plugin/Patterns.cpp.o
+[ 44%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/plugin/MidiMap.cpp.o
+[ 46%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/plugin/StateCodec.cpp.o
+[ 48%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/plugin/PresetModel.cpp.o
+[ 51%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/plugin/PluginProcessor.cpp.o
+[ 53%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/plugin/PresetStore.cpp.o
+[ 55%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/editor/Controls.cpp.o
+[ 57%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/editor/Faceplate.cpp.o
+[ 62%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/editor/InsideView.cpp.o
+[ 64%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/editor/Notation.cpp.o
+[ 62%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/editor/Fonts.cpp.o
+[ 66%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/vendor/JUCE/modules/juce_audio_processors/juce_audio_processors_lv2_libs.cpp.o
+[ 68%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/editor/Menus.cpp.o
+[ 71%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/vendor/JUCE/modules/juce_gui_extra/juce_gui_extra.mm.o
+[ 73%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/vendor/JUCE/modules/juce_gui_basics/juce_gui_basics.mm.o
+[ 75%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/vendor/JUCE/modules/juce_audio_processors/juce_audio_processors.mm.o
+[ 77%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/editor/PluginEditor.cpp.o
+[ 80%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/vendor/JUCE/modules/juce_audio_processors/juce_audio_processors_ara.cpp.o
+[ 82%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/vendor/JUCE/modules/juce_graphics/juce_graphics_Harfbuzz.cpp.o
+[ 86%] Building C object CMakeFiles/rm_wrapper_tests.dir/vendor/JUCE/modules/juce_graphics/juce_graphics_Sheenbidi.c.o
+[ 86%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/vendor/JUCE/modules/juce_graphics/juce_graphics.mm.o
+[ 88%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/vendor/JUCE/modules/juce_events/juce_events.mm.o
+[ 91%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/vendor/JUCE/modules/juce_core/juce_core_CompilationTime.cpp.o
+[ 93%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/vendor/JUCE/modules/juce_audio_basics/juce_audio_basics.mm.o
+[ 95%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/vendor/JUCE/modules/juce_core/juce_core.mm.o
+[ 97%] Building CXX object CMakeFiles/rm_wrapper_tests.dir/vendor/JUCE/modules/juce_data_structures/juce_data_structures.mm.o
+In file included from /Users/runner/work/ROCK-MATE/ROCK-MATE/vendor/JUCE/modules/juce_gui_basics/juce_gui_basics.mm:35:
+/Users/runner/work/ROCK-MATE/ROCK-MATE/vendor/JUCE/modules/juce_gui_basics/juce_gui_basics.cpp:61:2: warning: This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored [-W#pragma-messages]
+   61 |  JUCE_COMPILER_WARNING ("This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored")
+      |  ^
+/Users/runner/work/ROCK-MATE/ROCK-MATE/vendor/JUCE/modules/juce_core/system/juce_PlatformDefs.h:286:38: note: expanded from macro 'JUCE_COMPILER_WARNING'
+  286 |  #define JUCE_COMPILER_WARNING(msg)  _Pragma (JUCE_STRINGIFY (message (msg)))
+      |                                      ^
+<scratch space>:231:2: note: expanded from here
+  231 |  message ("This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored")
+      |  ^
+1 warning generated.
+[100%] Linking CXX executable rm_wrapper_tests_artefacts/Release/rm_wrapper_tests
+[100%] Built target rm_wrapper_tests

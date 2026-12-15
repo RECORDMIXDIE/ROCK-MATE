@@ -1,0 +1,96 @@
+[  1%] Generating juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData1.cpp, juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData2.cpp, juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData3.cpp, juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData4.cpp, juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData5.cpp, juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData6.cpp, juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData7.cpp, juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData8.cpp, juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData9.cpp, juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData10.cpp, juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData11.cpp, juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData12.cpp, juce_binarydata_rm_ui_data/JuceLibraryCode/RmUiData.h
+[  3%] Building CXX object CMakeFiles/juce_vst3_helper.dir/vendor/JUCE/modules/juce_audio_plugin_client/VST3/juce_VST3ManifestHelper.mm.o
+[  5%] Building CXX object CMakeFiles/rm_ui_data.dir/juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData1.cpp.o
+[  6%] Building CXX object CMakeFiles/rm_ui_data.dir/juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData2.cpp.o
+[  8%] Building CXX object CMakeFiles/rm_ui_data.dir/juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData3.cpp.o
+[ 10%] Building CXX object CMakeFiles/rm_ui_data.dir/juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData4.cpp.o
+[ 11%] Building CXX object CMakeFiles/rm_ui_data.dir/juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData7.cpp.o
+[ 13%] Building CXX object CMakeFiles/rm_ui_data.dir/juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData5.cpp.o
+[ 15%] Building CXX object CMakeFiles/rm_ui_data.dir/juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData6.cpp.o
+[ 16%] Building CXX object CMakeFiles/rm_ui_data.dir/juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData8.cpp.o
+[ 20%] Building CXX object CMakeFiles/rm_ui_data.dir/juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData12.cpp.o
+[ 20%] Building CXX object CMakeFiles/rm_ui_data.dir/juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData11.cpp.o
+[ 22%] Building CXX object CMakeFiles/rm_ui_data.dir/juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData10.cpp.o
+[ 23%] Building CXX object CMakeFiles/rm_ui_data.dir/juce_binarydata_rm_ui_data/JuceLibraryCode/BinaryData9.cpp.o
+[ 25%] Linking CXX static library librm_ui_data.a
+[ 25%] Built target rm_ui_data
+[ 27%] Building CXX object CMakeFiles/RockMate.dir/dsp/RmEngine.cpp.o
+[ 28%] Building CXX object CMakeFiles/RockMate.dir/engine/RmParams.cpp.o
+[ 30%] Building CXX object CMakeFiles/RockMate.dir/plugin/ParamSpec.cpp.o
+[ 32%] Building CXX object CMakeFiles/RockMate.dir/plugin/Patterns.cpp.o
+[ 33%] Building CXX object CMakeFiles/RockMate.dir/plugin/MidiMap.cpp.o
+[ 35%] Building CXX object CMakeFiles/RockMate.dir/plugin/StateCodec.cpp.o
+[ 37%] Building CXX object CMakeFiles/RockMate.dir/plugin/PresetModel.cpp.o
+[ 38%] Building CXX object CMakeFiles/RockMate.dir/plugin/PluginProcessor.cpp.o
+[ 40%] Building CXX object CMakeFiles/RockMate.dir/plugin/PresetStore.cpp.o
+[ 42%] Building CXX object CMakeFiles/RockMate.dir/editor/Controls.cpp.o
+[ 44%] Building CXX object CMakeFiles/RockMate.dir/editor/Faceplate.cpp.o
+[ 45%] Building CXX object CMakeFiles/RockMate.dir/editor/Fonts.cpp.o
+[ 47%] Building CXX object CMakeFiles/RockMate.dir/editor/Notation.cpp.o
+[ 50%] Building CXX object CMakeFiles/RockMate.dir/vendor/JUCE/modules/juce_audio_processors/juce_audio_processors.mm.o
+[ 50%] Building CXX object CMakeFiles/RockMate.dir/vendor/JUCE/modules/juce_audio_processors/juce_audio_processors_lv2_libs.cpp.o
+[ 52%] Building CXX object CMakeFiles/RockMate.dir/vendor/JUCE/modules/juce_audio_processors/juce_audio_processors_ara.cpp.o
+[ 54%] Building CXX object CMakeFiles/RockMate.dir/editor/PluginEditor.cpp.o
+[ 55%] Building CXX object CMakeFiles/RockMate.dir/vendor/JUCE/modules/juce_gui_extra/juce_gui_extra.mm.o
+[ 57%] Building CXX object CMakeFiles/RockMate.dir/vendor/JUCE/modules/juce_gui_basics/juce_gui_basics.mm.o
+[ 59%] Building CXX object CMakeFiles/RockMate.dir/editor/InsideView.cpp.o
+[ 61%] Building CXX object CMakeFiles/RockMate.dir/vendor/JUCE/modules/juce_graphics/juce_graphics_Harfbuzz.cpp.o
+[ 62%] Building CXX object CMakeFiles/RockMate.dir/editor/Menus.cpp.o
+[ 64%] Building C object CMakeFiles/RockMate.dir/vendor/JUCE/modules/juce_graphics/juce_graphics_Sheenbidi.c.o
+[ 66%] Building CXX object CMakeFiles/RockMate.dir/vendor/JUCE/modules/juce_graphics/juce_graphics.mm.o
+[ 67%] Building CXX object CMakeFiles/RockMate.dir/vendor/JUCE/modules/juce_events/juce_events.mm.o
+[ 69%] Building CXX object CMakeFiles/RockMate.dir/vendor/JUCE/modules/juce_core/juce_core_CompilationTime.cpp.o
+[ 71%] Building CXX object CMakeFiles/RockMate.dir/vendor/JUCE/modules/juce_core/juce_core.mm.o
+[ 72%] Building CXX object CMakeFiles/RockMate.dir/vendor/JUCE/modules/juce_data_structures/juce_data_structures.mm.o
+[ 74%] Building CXX object CMakeFiles/RockMate.dir/vendor/JUCE/modules/juce_audio_basics/juce_audio_basics.mm.o
+In file included from /Users/runner/work/ROCK-MATE/ROCK-MATE/vendor/JUCE/modules/juce_gui_basics/juce_gui_basics.mm:35:
+/Users/runner/work/ROCK-MATE/ROCK-MATE/vendor/JUCE/modules/juce_gui_basics/juce_gui_basics.cpp:61:2: warning: This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored [-W#pragma-messages]
+   61 |  JUCE_COMPILER_WARNING ("This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored")
+      |  ^
+/Users/runner/work/ROCK-MATE/ROCK-MATE/vendor/JUCE/modules/juce_core/system/juce_PlatformDefs.h:286:38: note: expanded from macro 'JUCE_COMPILER_WARNING'
+  286 |  #define JUCE_COMPILER_WARNING(msg)  _Pragma (JUCE_STRINGIFY (message (msg)))
+      |                                      ^
+<scratch space>:293:2: note: expanded from here
+  293 |  message ("This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored")
+      |  ^
+[ 76%] Linking CXX executable juce_vst3_helper
+[ 76%] Built target juce_vst3_helper
+1 warning generated.
+In file included from /Users/runner/work/ROCK-MATE/ROCK-MATE/vendor/JUCE/modules/juce_gui_basics/juce_gui_basics.mm:35:
+/Users/runner/work/ROCK-MATE/ROCK-MATE/vendor/JUCE/modules/juce_gui_basics/juce_gui_basics.cpp:61:2: warning: This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored [-W#pragma-messages]
+   61 |  JUCE_COMPILER_WARNING ("This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored")
+      |  ^
+/Users/runner/work/ROCK-MATE/ROCK-MATE/vendor/JUCE/modules/juce_core/system/juce_PlatformDefs.h:286:38: note: expanded from macro 'JUCE_COMPILER_WARNING'
+  286 |  #define JUCE_COMPILER_WARNING(msg)  _Pragma (JUCE_STRINGIFY (message (msg)))
+      |                                      ^
+<scratch space>:231:2: note: expanded from here
+  231 |  message ("This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored")
+      |  ^
+1 warning generated.
+[ 77%] Linking CXX static library RockMate_artefacts/Release/libROCK-MATE_SharedCode.a
+[ 77%] Built target RockMate
+[ 79%] Generating RockMate_artefacts/JuceLibraryCode/RockMate_VST3/PkgInfo
+[ 81%] Building CXX object CMakeFiles/RockMate_VST3.dir/vendor/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_AAX_utils.cpp.o
+[ 83%] Building CXX object CMakeFiles/RockMate_VST3.dir/vendor/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_ARA.cpp.o
+[ 84%] Building CXX object CMakeFiles/RockMate_VST3.dir/vendor/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_Standalone.cpp.o
+[ 86%] Building CXX object CMakeFiles/RockMate_VST3.dir/vendor/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_Unity.cpp.o
+[ 88%] Building CXX object CMakeFiles/RockMate_VST3.dir/vendor/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_AU_1.mm.o
+[ 89%] Building CXX object CMakeFiles/RockMate_VST3.dir/vendor/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_AU_2.mm.o
+[ 91%] Building CXX object CMakeFiles/RockMate_VST3.dir/vendor/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_AAX.mm.o
+[ 93%] Building CXX object CMakeFiles/RockMate_VST3.dir/vendor/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_AUv3.mm.o
+[ 94%] Building CXX object CMakeFiles/RockMate_VST3.dir/vendor/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_LV2.mm.o
+[ 96%] Building CXX object CMakeFiles/RockMate_VST3.dir/vendor/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST2.mm.o
+[ 98%] Building CXX object CMakeFiles/RockMate_VST3.dir/vendor/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.mm.o
+Copying OS X content RockMate_artefacts/Release/VST3/ROCK-MATE.vst3/Contents/Resources/EDITOR.txt
+Copying OS X content RockMate_artefacts/Release/VST3/ROCK-MATE.vst3/Contents/Resources/OFL-ibmplexmono.txt
+Copying OS X content RockMate_artefacts/Release/VST3/ROCK-MATE.vst3/Contents/Resources/ENGINE.txt
+Copying OS X content RockMate_artefacts/Release/VST3/ROCK-MATE.vst3/Contents/Resources/OFL-archivo.txt
+[100%] Linking CXX CFBundle shared module RockMate_artefacts/Release/VST3/ROCK-MATE.vst3/Contents/MacOS/ROCK-MATE
+/Users/runner/work/ROCK-MATE/ROCK-MATE/build/RockMate_artefacts/Release/VST3/ROCK-MATE.vst3: code object is not signed at all
+In architecture: x86_64
+-- Replacing invalid signature with ad-hoc signature
+removing moduleinfo.json
+creating /Users/runner/work/ROCK-MATE/ROCK-MATE/build/RockMate_artefacts/Release/VST3/ROCK-MATE.vst3/Contents/Resources/moduleinfo.json
+[100%] Built target RockMate_VST3
+engine source: dsp/RmEngine.cpp -ffp-contract=off
+engine source: engine/RmParams.cpp -ffp-contract=off

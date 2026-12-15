@@ -1,4 +1,4 @@
-cfab5db70d250e3fc10c1b79749a74475b21b500
+1d7d0182495dc3fcca1b0170440ecf4a343b5c58
 build: success
 package: dist/RECORDMIXDIE_ROCK-MATE_0.1.0_macOS_Universal_PREVIEW.pkg
-run: https://github.com/RECORDMIXDIE/ROCK-MATE/actions/runs/49560468078
+run: https://github.com/RECORDMIXDIE/ROCK-MATE/actions/runs/49611509972

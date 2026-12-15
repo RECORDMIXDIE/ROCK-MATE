@@ -1,0 +1,49 @@
+== sw_vers
+ProductName:		macOS
+ProductVersion:		15.8.3
+BuildVersion:		24H241
+== xcodebuild -version
+Xcode 16.4
+Build version 16F6
+== cmake --version
+cmake version 4.4.3
+
+CMake suite maintained and supported by Kitware (kitware.com/cmake).
+== CPU
+Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz
+== uname -m
+x86_64
+== JUCE
+8.0.8
+== commit
+1d7d0182495dc3fcca1b0170440ecf4a343b5c58
+== engine/ENGINE_SOURCE.txt
+kind: OPTIMISED
+note: the CPU expert's optimised drop-in for the reference engine (same contract header).
+assembled from: /home/claude/rockmate-work/cpu/dsp, /home/claude/rockmate-work/cpu/dsp/RmParams.cpp, /home/claude/rockmate-work/EngineAPI.h
+sha256:
+06f11513b15a010bcaad000c9c2dd8f7a59be877ad4608a20b24b242b8227933  dsp/RmAnalog.h
+1a26d29664952b6b547b4412623ef00d38c560d6797e805dee1e2d8739cf5a94  dsp/RmCircuitValues.h
+40089fe28be8113f84e1e0e9d57a20ccb3f471099f7ee449c5d8eeaae334d913  dsp/RmClock.h
+47611387ce318a919ec836622bdc2ae8d3316682347d24fcdd7a688c9f4b55f7  dsp/RmEngine.cpp
+8f81abd462140a478ac2a45e6e003d50d397b00bbc662b08eb57ce9a71c6d5c0  dsp/RmExtras.h
+d61f7c424a7abe47c612ae7f038c57f2cffcae0081f0aa5e02538c84583b2658  dsp/RmMna.h
+82e0e8169a84e43948ca176696e2e76f3b328d68ff48f6b258fa86c0298e29dc  dsp/RmOversampling.h
+913b4a0c520c8ef81794ce4216df6c0880ca211902424e83d2e0797904e399c9  dsp/RmSupply.h
+eef1914e1ae94064f24cda1e8d9b3ca6d74e255783a2180068c32b26f5afd8ba  dsp/RmTrigger.h
+fd443e820e51672a552003bcc6dd4bf8fc3d0fd1d92489095cc7b07e08371997  dsp/RmUnit.h
+f8bd3a3ec84c80c77f327a211c237d442b43acd209b03bfda9728f8a80816e61  engine/EngineAPI.h
+da29011f72b3370290d94dd273f66180718fe98409601664ea7c9c61d818e4c7  engine/RmParams.cpp
+dsp/RmAnalog.h: OK
+dsp/RmCircuitValues.h: OK
+dsp/RmClock.h: OK
+dsp/RmEngine.cpp: OK
+dsp/RmExtras.h: OK
+dsp/RmMna.h: OK
+dsp/RmOversampling.h: OK
+dsp/RmSupply.h: OK
+dsp/RmTrigger.h: OK
+dsp/RmUnit.h: OK
+engine/EngineAPI.h: OK
+engine/RmParams.cpp: OK
+ROCK-MATE 0.1.0: engine OPTIMISED, package suffix PREVIEW

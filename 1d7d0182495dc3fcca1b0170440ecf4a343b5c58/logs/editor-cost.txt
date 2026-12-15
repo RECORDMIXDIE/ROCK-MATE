@@ -1,0 +1,20 @@
+== machine: Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz, 4 logical CPUs, macOS 15.8.3 (GitHub runner, shared host)
+== the editor's 60 Hz tick and its repaints, drawn with CoreGraphics into a bitmap at 1x and 2x (Retina) (tests/wrapper_tests.cpp --editor-cost)
+renderer: CoreGraphics (NativeImageType bitmap context)
+each scenario: 600 frames of 1/60 s (10 s) after 60 warm-up frames; D ROCK BEAT, HOST SYNC 120 BPM; 48 kHz, 400-sample blocks
+window pt x display scale | frames painted/total | dirty px per painted frame (pt^2) | paint ms per painted frame: mean p95 max | paint ms/s | tick ms/s | one core % | allocations per tick, per painted frame
+PANEL idle (stopped) 760 pt x1         0/600         0    0.000   0.000   0.000      0.00    2.14     0.21 %     0.0   0.0
+PANEL playing 760 pt x1              499/600      6888    1.105   5.048   6.392     55.12    2.13     5.73 %     0.0 191.3
+PANEL playing 760 pt x1 (full)     full repaint of the window: 17.58 ms (mean of 20)
+PANEL playing, SOLO held 760 pt x1   570/600      7379    1.153   4.999  11.251     65.74    2.28     6.80 %     0.0 176.5
+INSIDE playing 760 pt x1             192/600     45152    1.817   2.339   3.048     34.89    1.65     3.65 %     0.7  96.4
+PANEL idle (stopped) 760 pt x2         0/600         0    0.000   0.000   0.000      0.00    1.89     0.19 %     0.0   0.0
+PANEL playing 760 pt x2              499/600      6888    1.664   6.994  32.159     83.04    2.63     8.57 %     0.0 573.9
+PANEL playing 760 pt x2 (full)     full repaint of the window: 26.85 ms (mean of 20)
+PANEL playing, SOLO held 760 pt x2   570/600      7379    2.323   8.744  78.809    132.40    2.88    13.53 %     0.0 541.9
+INSIDE playing 760 pt x2             192/600     45152    2.285   3.012   4.220     43.87    1.80     4.57 %     0.7  90.1
+PANEL idle (stopped) 1140 pt x2        0/600         0    0.000   0.000   0.000      0.00    2.43     0.24 %     0.0   0.0
+PANEL playing 1140 pt x2             499/600     15711    2.399  11.249  15.022    119.71    2.65    12.24 %     0.0 573.9
+PANEL playing 1140 pt x2 (full)    full repaint of the window: 49.40 ms (mean of 20)
+PANEL playing, SOLO held 1140 pt x2   570/600     16859    2.638  11.956  53.902    150.39    2.96    15.34 %     0.0 541.9
+INSIDE playing 1140 pt x2            192/600    101694    2.816   3.349  12.655     54.07    1.94     5.60 %     0.7  90.1
