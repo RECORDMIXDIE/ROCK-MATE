@@ -196,10 +196,10 @@ static void testSequencer()
         FakePlayHead ph;
         auto p = makePrepared(ph, false, 480);
         const auto viaShell = render(*p, ph, 48000, 480);
-        Engine e;
-        e.prepare(kSr, 480);
+        Engine e;   // the shell's order: parameters and unit first, then prepare()
         for (int id = 0; id < kNumParams; ++id) e.setParam(id, shell::defaultPlain(id));
         e.setUnitSeed(shell::kDefaultSeed);
+        e.prepare(kSr, 480);
         Pattern user[kNumRhythms];
         for (int r = 0; r < kNumRhythms; ++r) user[r] = romPattern(r);
         e.stageUserPatterns(user);

@@ -73,17 +73,21 @@ bool RockMateProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 void RockMateProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     const int block = juce::jmax(16, samplesPerBlock);
-    if (! prepared.load() || sampleRate != preparedRate.load() || block > scratchBlock) {
-        engine.prepare(sampleRate, block);
-        scratch.assign(size_t((2 + 2 * kMaxVoices) * block), 0.f);
-        scratchBlock = block;
-    }
+    // Parameters and the unit go to the engine BEFORE prepare(): prepare() solves the circuits' operating point and
+    // settles them off-line for the present parameters and unit, so a restored session (e.g. BATTERY at 30 %) starts
+    // settled instead of gliding from the defaults (which thumped at about -40 dBFS). setUnitSeed() with an unchanged
+    // seed is a no-op on a prepared engine; a changed seed before prepare() is applied at once.
     for (int id = 0; id < kNumParams; ++id) {
         lastPushed[size_t(id)] = params[size_t(id)]->norm();
         engine.setParam(id, normToPlain(id, double(lastPushed[size_t(id)])));
     }
     engine.setUnitSeed(seed.load());
     appliedSeed.store(seed.load());
+    if (! prepared.load() || sampleRate != preparedRate.load() || block > scratchBlock) {
+        engine.prepare(sampleRate, block);
+        scratch.assign(size_t((2 + 2 * kMaxVoices) * block), 0.f);
+        scratchBlock = block;
+    }
     forcePushAll = false;
     preparedRate.store(sampleRate);
     prepared.store(true);
