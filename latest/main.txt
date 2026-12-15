@@ -1,4 +1,4 @@
-f85070d5ba0795a2315e8bff6255e73ad02b676d
-build: failure
-package: NONE (build failure; logs only)
-run: https://github.com/RECORDMIXDIE/ROCK-MATE/actions/runs/49503622074
+14ea8c72512df65ac567602ba24efd5809394e95
+build: success
+package: dist/RECORDMIXDIE_ROCK-MATE_0.1.0_macOS_Universal_STUB_ENGINE_ROUTE_TEST.pkg
+run: https://github.com/RECORDMIXDIE/ROCK-MATE/actions/runs/49506504683
