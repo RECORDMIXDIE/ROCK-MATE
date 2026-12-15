@@ -20,3 +20,13 @@ jobs:
     timeout-minutes: 5
     steps:
       - run: uname -a
+  probe-intel:
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps:
+      - run: sw_vers; uname -m; sysctl -n machdep.cpu.brand_string
+  probe-14:
+    runs-on: macos-14
+    timeout-minutes: 10
+    steps:
+      - run: sw_vers; uname -m
