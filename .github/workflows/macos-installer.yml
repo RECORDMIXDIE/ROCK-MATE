@@ -152,6 +152,20 @@ jobs:
           echo "== rm_shell_tests ($(lipo -archs "$shell"))";     "$shell" 2>&1 | tee "$LOG_DIR/tests-shell.txt"
           echo "== rm_wrapper_tests ($(lipo -archs "$wrapper"))"; "$wrapper" --snapshots "$LOG_DIR/snapshots" 2>&1 | tee "$LOG_DIR/tests-wrapper.txt"
 
+      - name: CPU measurement of the engine on this Intel runner (information only; never fails the build)
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          if ! cmake --build "$TEST_BUILD_DIR" --config Release --target rm_cpu_bench --parallel > "$LOG_DIR/cpu-bench-build.txt" 2>&1; then
+            echo "cpu bench: DID NOT BUILD (see cpu-bench-build.txt)" | tee "$LOG_DIR/cpu-bench.txt"; exit 0
+          fi
+          bench="$(find "$TEST_BUILD_DIR" -type f -name rm_cpu_bench -perm +111 | head -n 1)"
+          {
+            echo "== machine: $(sysctl -n machdep.cpu.brand_string), $(sysctl -n hw.ncpu) logical CPUs, macOS $(sw_vers -productVersion) (GitHub runner, shared host)"
+            echo "== engine: $(sed -n 's/^kind: //p' engine/ENGINE_SOURCE.txt | head -n 1), slice $(lipo -archs "$bench")"
+            "$bench" 8
+          } 2>&1 | tee "$LOG_DIR/cpu-bench.txt"
+
       - name: Run pluginval (strictness 8) on the built bundle, natively
         id: pluginval
         # Always ends with status 0 so that packaging, inspection and the install check still run and collect evidence;
